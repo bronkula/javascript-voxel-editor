@@ -85,6 +85,7 @@ export function createViewCubeGizmo({
   const drag = {
     isDown: false,
     isDragging: false,
+    pointerId: null,
     startX: 0,
     startY: 0,
     lastX: 0,
@@ -108,6 +109,7 @@ export function createViewCubeGizmo({
     drag.faceIndex = hit.face.materialIndex;
     drag.isDown = true;
     drag.isDragging = false;
+    drag.pointerId = event.pointerId;
     drag.startX = event.clientX;
     drag.startY = event.clientY;
     drag.lastX = event.clientX;
@@ -154,16 +156,24 @@ export function createViewCubeGizmo({
     drag.lastY = event.clientY;
   });
 
-  const releasePointer = (event) => {
+  const finishDrag = ({ event = null, commitClick = false } = {}) => {
     if (!drag.isDown) {
       return;
     }
 
-    if (element.hasPointerCapture(event.pointerId)) {
-      element.releasePointerCapture(event.pointerId);
+    const pointerId =
+      event && typeof event.pointerId === "number"
+        ? event.pointerId
+        : drag.pointerId;
+    if (
+      typeof pointerId === "number" &&
+      element.hasPointerCapture &&
+      element.hasPointerCapture(pointerId)
+    ) {
+      element.releasePointerCapture(pointerId);
     }
 
-    if (!drag.isDragging && drag.normalWorld) {
+    if (commitClick && !drag.isDragging && drag.normalWorld) {
       const mode = getMode();
       if (mode === "rotate") {
         const faceDirection =
@@ -184,9 +194,18 @@ export function createViewCubeGizmo({
 
     drag.isDown = false;
     drag.isDragging = false;
+    drag.pointerId = null;
     drag.faceIndex = null;
     drag.normalWorld = null;
     syncInteractionVisuals();
+  };
+
+  const releasePointer = (event) => {
+    finishDrag({ event, commitClick: true });
+  };
+
+  const cancelPointerDrag = () => {
+    finishDrag({ commitClick: false });
   };
 
   element.addEventListener("pointerup", releasePointer);
@@ -225,6 +244,7 @@ export function createViewCubeGizmo({
   return {
     element,
     render: syncFromMainCamera,
+    cancelPointerDrag,
     dispose: () => {
       cube.geometry.dispose();
       faceEntries.forEach((entry) => entry.dispose());

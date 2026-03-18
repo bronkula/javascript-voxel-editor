@@ -276,6 +276,10 @@ export function createVoxelWorld({
   }
 
   function onPointerUp(event) {
+    endDragDrawing();
+  }
+
+  function endDragDrawing() {
     if (!dragDraw.isDrawing) {
       return;
     }
@@ -296,6 +300,10 @@ export function createVoxelWorld({
     dragDraw.startCell = null;
     dragDraw.lastCell = null;
     hideInteractionPlane();
+  }
+
+  function cancelPointerInteractions() {
+    endDragDrawing();
   }
 
   function pickPlacement(event) {
@@ -1188,6 +1196,7 @@ export function createVoxelWorld({
     onPointerLeave,
     onPointerDown,
     onPointerUp,
+    cancelPointerInteractions,
     clearLayerVoxels,
     exportVoxelEntries,
     importVoxelEntries,
