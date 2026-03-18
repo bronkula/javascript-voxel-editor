@@ -5,6 +5,9 @@ import { createViewportOverlayControls } from "../ui/viewportOverlayControls.js"
 import { getState } from "../state/editorState.js";
 
 export function createViewport(container) {
+  const gridSize = 80;
+  const gridHalf = gridSize / 2;
+
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(container.clientWidth, container.clientHeight);
@@ -35,11 +38,11 @@ export function createViewport(container) {
   sun.position.set(14, 20, 8);
   scene.add(ambient, sun);
 
-  const grid = new THREE.GridHelper(80, 80, 0x2c3e50, 0x2a2f38);
+  const grid = new THREE.GridHelper(gridSize, gridSize, 0x2c3e50, 0x2a2f38);
   scene.add(grid);
 
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(80, 80),
+    new THREE.PlaneGeometry(gridSize, gridSize),
     new THREE.MeshStandardMaterial({
       color: 0x181d25,
       roughness: 0.95,
@@ -49,6 +52,34 @@ export function createViewport(container) {
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.02;
   scene.add(ground);
+
+  const voxelGeometry = new THREE.BoxGeometry(1, 1, 1);
+  const hoverTile = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({
+      color: 0xc7b07a,
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  hoverTile.rotation.x = -Math.PI / 2;
+  hoverTile.position.y = 0.02;
+  hoverTile.visible = false;
+  scene.add(hoverTile);
+
+  const voxelRoot = new THREE.Group();
+  scene.add(voxelRoot);
+
+  const layerGroups = new Map();
+  const voxelByKey = new Map();
+  const materialByColor = new Map();
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  const gridPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const hitPoint = new THREE.Vector3();
+  let hoveredCell = null;
 
   const axis = new THREE.AxesHelper(2.5);
   axis.position.set(-39, 0.02, -39);
@@ -69,6 +100,39 @@ export function createViewport(container) {
     }),
   );
   container.appendChild(overlay);
+
+  const onPointerMove = (event) => {
+    const cell = pickGridCell(event);
+    if (!cell) {
+      hoveredCell = null;
+      hoverTile.visible = false;
+      return;
+    }
+
+    hoveredCell = cell;
+    hoverTile.visible = true;
+    hoverTile.position.x = cell.x;
+    hoverTile.position.z = cell.z;
+    hoverTile.material.color.set(getState().activeSwatch);
+  };
+
+  const onPointerLeave = () => {
+    hoveredCell = null;
+    hoverTile.visible = false;
+  };
+
+  const onPointerDown = (event) => {
+    const cell = pickGridCell(event);
+    if (!cell) {
+      return;
+    }
+
+    placeVoxel(cell);
+  };
+
+  renderer.domElement.addEventListener("pointermove", onPointerMove);
+  renderer.domElement.addEventListener("pointerleave", onPointerLeave);
+  renderer.domElement.addEventListener("pointerdown", onPointerDown);
 
   const onResize = () => {
     const width = container.clientWidth;
@@ -96,12 +160,75 @@ export function createViewport(container) {
 
   return {
     dispose: () => {
+      renderer.domElement.removeEventListener("pointermove", onPointerMove);
+      renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
+      renderer.domElement.removeEventListener("pointerdown", onPointerDown);
       resizeObserver.disconnect();
       controls.dispose();
       viewCube.dispose();
+      voxelGeometry.dispose();
+      hoverTile.geometry.dispose();
+      hoverTile.material.dispose();
+      materialByColor.forEach((material) => material.dispose());
       renderer.dispose();
     },
   };
+
+  function pickGridCell(event) {
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+    raycaster.setFromCamera(pointer, camera);
+    const hit = raycaster.ray.intersectPlane(gridPlane, hitPoint);
+    if (!hit) {
+      return null;
+    }
+
+    const snappedX = Math.floor(hitPoint.x) + 0.5;
+    const snappedZ = Math.floor(hitPoint.z) + 0.5;
+    if (
+      snappedX < -gridHalf ||
+      snappedX > gridHalf ||
+      snappedZ < -gridHalf ||
+      snappedZ > gridHalf
+    ) {
+      return null;
+    }
+
+    return { x: snappedX, z: snappedZ };
+  }
+
+  function placeVoxel(cell) {
+    const { activeLayer, activeSwatch } = getState();
+    const key = `${activeLayer}:${cell.x}:${cell.z}:0`;
+    if (voxelByKey.has(key)) {
+      return;
+    }
+
+    let layerGroup = layerGroups.get(activeLayer);
+    if (!layerGroup) {
+      layerGroup = new THREE.Group();
+      layerGroups.set(activeLayer, layerGroup);
+      voxelRoot.add(layerGroup);
+    }
+
+    let material = materialByColor.get(activeSwatch);
+    if (!material) {
+      material = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(activeSwatch),
+        roughness: 0.84,
+        metalness: 0.05,
+      });
+      materialByColor.set(activeSwatch, material);
+    }
+
+    const voxel = new THREE.Mesh(voxelGeometry, material);
+    voxel.position.set(cell.x, 0.5, cell.z);
+    voxel.userData.layer = activeLayer;
+    layerGroup.add(voxel);
+    voxelByKey.set(key, voxel);
+  }
 }
 
 function animateCameraTo(camera, controls, destination, target) {
