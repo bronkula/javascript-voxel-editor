@@ -19,10 +19,12 @@ export function createViewport(container) {
     500,
   );
   camera.position.set(18, 14, 18);
+  const homePosition = camera.position.clone();
+  const homeTarget = new THREE.Vector3(0, 0, 0);
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
-  controls.target.set(0, 0, 0);
+  controls.target.copy(homeTarget);
 
   const ambient = new THREE.AmbientLight(0xffffff, 0.72);
   const sun = new THREE.DirectionalLight(0xffffff, 0.9);
@@ -52,7 +54,11 @@ export function createViewport(container) {
   const overlay = document.createElement("div");
   overlay.className = "viewport-overlay";
   overlay.appendChild(viewCube.element);
-  overlay.appendChild(createViewportOverlayControls());
+  overlay.appendChild(
+    createViewportOverlayControls({
+      onResetHome: () => animateCameraTo(camera, controls, homePosition, homeTarget),
+    }),
+  );
   container.appendChild(overlay);
 
   const onResize = () => {
@@ -87,4 +93,27 @@ export function createViewport(container) {
       renderer.dispose();
     },
   };
+}
+
+function animateCameraTo(camera, controls, destination, target) {
+  const startPosition = camera.position.clone();
+  const startTarget = controls.target.clone();
+  const duration = 260;
+  const start = performance.now();
+
+  const step = (now) => {
+    const elapsed = now - start;
+    const t = Math.min(1, elapsed / duration);
+    const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+    camera.position.lerpVectors(startPosition, destination, ease);
+    controls.target.lerpVectors(startTarget, target, ease);
+    controls.update();
+
+    if (t < 1) {
+      requestAnimationFrame(step);
+    }
+  };
+
+  requestAnimationFrame(step);
 }

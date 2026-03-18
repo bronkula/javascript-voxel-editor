@@ -1,26 +1,46 @@
 import { getState, updateState, subscribe } from "../state/editorState.js";
 
 const modes = [
-  { id: "rotate", label: "Rotate" },
-  { id: "translate", label: "Translate" },
-  { id: "scale", label: "Scale" },
+  { id: "rotate", label: "Rotate", icon: rotateIcon },
+  { id: "translate", label: "Translate", icon: translateIcon },
+  { id: "scale", label: "Scale", icon: scaleIcon },
 ];
 
-export function createViewportOverlayControls() {
+export function createViewportOverlayControls({ onResetHome }) {
   const container = document.createElement("div");
   container.className = "viewport-overlay-controls";
+
+  const row = document.createElement("div");
+  row.className = "mode-row";
 
   for (const mode of modes) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "mode-button";
     button.dataset.mode = mode.id;
-    button.textContent = mode.label;
+    button.title = mode.label;
+    button.setAttribute("aria-label", mode.label);
+    button.appendChild(mode.icon());
     button.addEventListener("click", () =>
       updateState({ transformMode: mode.id }),
     );
-    container.appendChild(button);
+    row.appendChild(button);
   }
+
+  const homeButton = document.createElement("button");
+  homeButton.type = "button";
+  homeButton.className = "mode-button home-button";
+  homeButton.title = "Reset View";
+  homeButton.setAttribute("aria-label", "Reset View");
+  homeButton.appendChild(homeIcon());
+  homeButton.addEventListener("click", () => {
+    if (typeof onResetHome === "function") {
+      onResetHome();
+    }
+  });
+
+  row.appendChild(homeButton);
+  container.appendChild(row);
 
   const sync = () => {
     const { transformMode } = getState();
@@ -35,4 +55,60 @@ export function createViewportOverlayControls() {
   sync();
   subscribe(sync);
   return container;
+}
+
+function iconBase() {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("aria-hidden", "true");
+  svg.classList.add("mode-icon");
+  return svg;
+}
+
+function rotateIcon() {
+  const svg = iconBase();
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute(
+    "d",
+    "M8 2.2a5.8 5.8 0 1 0 5.56 7.46h-1.7a4.2 4.2 0 1 1-1.48-4.6L8.7 6.74h5.1V1.65l-1.6 1.6A5.75 5.75 0 0 0 8 2.2z",
+  );
+  path.setAttribute("fill", "currentColor");
+  svg.appendChild(path);
+  return svg;
+}
+
+function translateIcon() {
+  const svg = iconBase();
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute(
+    "d",
+    "M7.25 1.5h1.5v2.1H11v1.5H8.75v2.15H7.25V5.1H5V3.6h2.25V1.5zM2 8.25h12v1.5H2v-1.5zm5.25 2.15h1.5v2.1H11V14H8.75v-1.5H7.25V14H5v-1.5h2.25v-2.1z",
+  );
+  path.setAttribute("fill", "currentColor");
+  svg.appendChild(path);
+  return svg;
+}
+
+function scaleIcon() {
+  const svg = iconBase();
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute(
+    "d",
+    "M2 6.2V2h4.2v1.5H4.55v1.65H2zm9.8-2.7V2H16v4.2h-1.5V3.5h-2.7zM4.55 12.5H6.2V14H2v-4.2h2.55v2.7zm9.95-2.7H16V14h-4.2v-1.5h2.7v-2.7zM6.5 6.5h3v3h-3v-3z",
+  );
+  path.setAttribute("fill", "currentColor");
+  svg.appendChild(path);
+  return svg;
+}
+
+function homeIcon() {
+  const svg = iconBase();
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute(
+    "d",
+    "M8 2l5.2 4.4v7.1h-3.2V10H6v3.5H2.8V6.4L8 2zm0 1.9L4.3 7v5h1.2V8.5h5V12h1.2V7L8 3.9z",
+  );
+  path.setAttribute("fill", "currentColor");
+  svg.appendChild(path);
+  return svg;
 }
