@@ -3,29 +3,20 @@ import * as THREE from "three";
 export function createViewCubeGizmo({ camera, controls, size = 108 }) {
   const cubeScene = new THREE.Scene();
   const cubeCamera = new THREE.PerspectiveCamera(36, 1, 0.1, 10);
-  cubeCamera.position.set(0, 0, 3);
+  cubeCamera.position.set(0, 0, 3.45);
 
-  const cube = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), [
-    new THREE.MeshBasicMaterial({ color: 0xc73e1d }),
-    new THREE.MeshBasicMaterial({ color: 0x588157 }),
-    new THREE.MeshBasicMaterial({ color: 0x3a86ff }),
-    new THREE.MeshBasicMaterial({ color: 0xffbe0b }),
-    new THREE.MeshBasicMaterial({ color: 0x8338ec }),
-    new THREE.MeshBasicMaterial({ color: 0x2ec4b6 }),
-  ]);
-  cubeScene.add(cube);
-
-  const faceLabels = [
-    createFaceLabel("Right", new THREE.Vector3(0.68, 0, 0)),
-    createFaceLabel("Left", new THREE.Vector3(-0.68, 0, 0)),
-    createFaceLabel("Top", new THREE.Vector3(0, 0.68, 0)),
-    createFaceLabel("Bottom", new THREE.Vector3(0, -0.68, 0)),
-    createFaceLabel("Front", new THREE.Vector3(0, 0, 0.68)),
-    createFaceLabel("Back", new THREE.Vector3(0, 0, -0.68)),
+  const faceTextures = [];
+  const cubeMaterials = [
+    createFaceMaterial(0xc73e1d, "Right", faceTextures),
+    createFaceMaterial(0x588157, "Left", faceTextures),
+    createFaceMaterial(0x3a86ff, "Top", faceTextures),
+    createFaceMaterial(0xffbe0b, "Bottom", faceTextures),
+    createFaceMaterial(0x8338ec, "Front", faceTextures),
+    createFaceMaterial(0x2ec4b6, "Back", faceTextures),
   ];
-  for (const { sprite } of faceLabels) {
-    cube.add(sprite);
-  }
+
+  const cube = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), cubeMaterials);
+  cubeScene.add(cube);
 
   const edges = new THREE.LineSegments(
     new THREE.EdgesGeometry(cube.geometry),
@@ -42,8 +33,8 @@ export function createViewCubeGizmo({ camera, controls, size = 108 }) {
 
   const element = cubeRenderer.domElement;
   element.className = "view-cube";
-  element.width = size;
-  element.height = size;
+  element.style.width = `${size}px`;
+  element.style.height = `${size}px`;
 
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
@@ -76,8 +67,8 @@ export function createViewCubeGizmo({ camera, controls, size = 108 }) {
     dispose: () => {
       cube.geometry.dispose();
       cube.material.forEach((material) => material.dispose());
-      for (const label of faceLabels) {
-        label.dispose();
+      for (const texture of faceTextures) {
+        texture.dispose();
       }
       edges.geometry.dispose();
       edges.material.dispose();
@@ -86,43 +77,38 @@ export function createViewCubeGizmo({ camera, controls, size = 108 }) {
   };
 }
 
-function createFaceLabel(text, position) {
+function createFaceMaterial(baseColor, label, textureBucket) {
   const canvas = document.createElement("canvas");
-  canvas.width = 128;
-  canvas.height = 64;
+  canvas.width = 256;
+  canvas.height = 256;
 
   const context = canvas.getContext("2d");
-  context.clearRect(0, 0, canvas.width, canvas.height);
-  context.fillStyle = "rgba(15, 18, 24, 0.7)";
+  context.fillStyle = `#${baseColor.toString(16).padStart(6, "0")}`;
   context.fillRect(0, 0, canvas.width, canvas.height);
-  context.strokeStyle = "rgba(255, 255, 255, 0.5)";
-  context.lineWidth = 3;
-  context.strokeRect(1.5, 1.5, canvas.width - 3, canvas.height - 3);
+
+  context.fillStyle = "rgba(16, 19, 26, 0.25)";
+  context.fillRect(18, 18, canvas.width - 36, canvas.height - 36);
+
+  context.strokeStyle = "rgba(255, 255, 255, 0.52)";
+  context.lineWidth = 6;
+  context.strokeRect(21, 21, canvas.width - 42, canvas.height - 42);
+
   context.fillStyle = "#f6f8fc";
-  context.font = "600 26px Space Grotesk";
+  context.font = "700 46px Space Grotesk";
   context.textAlign = "center";
   context.textBaseline = "middle";
-  context.fillText(text, canvas.width / 2, canvas.height / 2);
+  context.fillText(label, canvas.width / 2, canvas.height / 2);
 
   const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
   texture.needsUpdate = true;
-  const material = new THREE.SpriteMaterial({
+
+  textureBucket.push(texture);
+  return new THREE.MeshBasicMaterial({
     map: texture,
-    transparent: true,
-    depthWrite: false,
+    toneMapped: false,
   });
-
-  const sprite = new THREE.Sprite(material);
-  sprite.position.copy(position);
-  sprite.scale.set(0.48, 0.24, 1);
-
-  return {
-    sprite,
-    dispose: () => {
-      texture.dispose();
-      material.dispose();
-    },
-  };
 }
 
 function animateMainCamera(direction, camera, controls) {

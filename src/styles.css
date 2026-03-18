@@ -191,6 +191,7 @@ body {
 }
 
 .view-cube {
+  display: block;
   width: 108px;
   height: 108px;
   border-radius: 0;
