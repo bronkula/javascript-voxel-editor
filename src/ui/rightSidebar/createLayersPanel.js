@@ -45,11 +45,12 @@ export function createLayersPanel({
           activeLayer,
           setActiveLayer,
           toggleLayerVisibility,
-          openLayerMenu: (buttonElement, layerId) => {
+          layerMenu,
+          onOpenLayerMenu: (buttonElement, layerId) => {
             const targetLayer = state.layers.find((item) => item.id === layerId);
             layerMenu.open({
               anchor: buttonElement,
-              lockLabel: targetLayer?.locked ? "Unlock Layer" : "Lock Layer",
+              isLocked: Boolean(targetLayer?.locked),
               onClear: () => clearLayer(layerId),
               onDelete: () => removeLayer(layerId),
               onToggleLock: () => toggleLayerLock(layerId),
@@ -72,7 +73,8 @@ function createLayerRow({
   activeLayer,
   setActiveLayer,
   toggleLayerVisibility,
-  openLayerMenu,
+  layerMenu,
+  onOpenLayerMenu,
 }) {
   const row = document.createElement("div");
   row.className = "layer-row";
@@ -108,9 +110,20 @@ function createLayerRow({
   menu.textContent = "...";
   menu.title = "Layer Actions";
   menu.setAttribute("aria-label", "Layer Actions");
+  let shouldToggleClose = false;
+  menu.addEventListener("pointerdown", () => {
+    shouldToggleClose = layerMenu.isOpenFor(menu);
+  });
   menu.addEventListener("click", (event) => {
     event.stopPropagation();
-    openLayerMenu(menu, layer.id);
+    if (shouldToggleClose) {
+      layerMenu.close();
+      shouldToggleClose = false;
+      return;
+    }
+
+    shouldToggleClose = false;
+    onOpenLayerMenu(menu, layer.id);
   });
 
   actions.append(toggle, menu);
@@ -144,7 +157,7 @@ function createLayerMenu() {
   const lockButton = document.createElement("button");
   lockButton.type = "button";
   lockButton.className = "layer-menu-item";
-  lockButton.textContent = "Lock Layer";
+  renderLockButton(lockButton, false);
 
   menu.append(lockButton, clearButton, deleteButton);
 
@@ -178,7 +191,7 @@ function createLayerMenu() {
   window.addEventListener("resize", onWindowResize);
   window.addEventListener("scroll", onWindowResize, true);
 
-  const open = ({ anchor, lockLabel, onClear, onDelete, onToggleLock }) => {
+  const open = ({ anchor, isLocked, onClear, onDelete, onToggleLock }) => {
     if (menu.matches(":popover-open") && activeAnchor === anchor) {
       dismiss();
       return;
@@ -198,7 +211,7 @@ function createLayerMenu() {
       dismiss();
     };
 
-    lockButton.textContent = lockLabel;
+    renderLockButton(lockButton, isLocked);
     lockButton.onclick = () => {
       onToggleLock();
       dismiss();
@@ -219,11 +232,39 @@ function createLayerMenu() {
 
   return {
     open,
+    close: dismiss,
+    isOpenFor: (anchor) => menu.matches(":popover-open") && activeAnchor === anchor,
     mount: () => {
       document.body.append(menu);
     },
     dispose,
   };
+}
+
+function renderLockButton(button, isLocked) {
+  const label = document.createElement("span");
+  label.className = "layer-menu-item-label";
+  label.textContent = "Lock Layer";
+
+  button.replaceChildren(createLockIcon(isLocked), label);
+}
+
+function createLockIcon(isLocked) {
+  const svg = createSvgIcon("layer-menu-lock-icon", "0 0 16 16");
+
+  if (isLocked) {
+    appendSvgPath(
+      svg,
+      "M5.5 7V5.6a2.5 2.5 0 0 1 5 0V7H12v7H4V7h1.5zm1.5 0h2V5.6a1 1 0 1 0-2 0V7z",
+    );
+  } else {
+    appendSvgPath(
+      svg,
+      "M6.5 6V5.4a2.5 2.5 0 1 1 5 0h-1.5a1 1 0 1 0-2 0V6H6.5zM3 7h10v7H3V7z",
+    );
+  }
+
+  return svg;
 }
 
 function positionMenu(menu, anchor) {

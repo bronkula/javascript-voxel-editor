@@ -358,6 +358,19 @@ body.is-resizing-layout * {
   text-align: left;
   padding: 7px 9px;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.layer-menu-lock-icon {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+}
+
+.layer-menu-item-label {
+  display: inline-block;
 }
 
 .layer-menu-item:hover {
