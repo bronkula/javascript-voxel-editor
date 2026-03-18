@@ -2,8 +2,12 @@ import "./styles.css";
 import { createLeftSidebar } from "./ui/sidebarLeft.js";
 import { createRightSidebar } from "./ui/sidebarRight.js";
 import { createViewport } from "./editor/viewport.js";
-import { getState, subscribe } from "./state/editorState.js";
+import { getState, subscribe, updateState } from "./state/editorState.js";
 import { createExportRequirementsModal } from "./ui/exportRequirementsModal.js";
+import {
+  loadProjectSnapshot,
+  saveProjectSnapshot,
+} from "./persistence/projectStorage.js";
 
 const app = document.querySelector("#app");
 
@@ -27,7 +31,20 @@ workspace.style.setProperty("--left-sidebar-width", "72px");
 workspace.style.setProperty("--right-sidebar-width", "290px");
 
 const leftSidebar = createLeftSidebar();
-const rightSidebar = createRightSidebar();
+let viewportApi = null;
+let isRestoringProject = false;
+const rightSidebar = createRightSidebar({
+  onClearLayer: (layerId) => {
+    if (!viewportApi) {
+      return;
+    }
+
+    viewportApi.clearLayerVoxels(layerId);
+    updateState({
+      layerColorCounts: viewportApi.getLayerColorCountsSnapshot(),
+    });
+  },
+});
 const viewportWrap = document.createElement("section");
 viewportWrap.className = "viewport-wrap";
 
@@ -56,7 +73,9 @@ if (exportButton) {
   });
 }
 
-createViewport(viewportWrap);
+viewportApi = createViewport(viewportWrap);
+restoreProjectFromStorage();
+
 enableSidebarResizer({
   handle: rightResizeHandle,
   workspace,
@@ -67,8 +86,31 @@ enableSidebarResizer({
 });
 
 subscribe(() => {
+  if (!isRestoringProject && viewportApi) {
+    saveProjectSnapshot(getState(), viewportApi.exportVoxelEntries());
+  }
+
   window.dispatchEvent(new CustomEvent("editor-state-changed"));
 });
+
+function restoreProjectFromStorage() {
+  if (!viewportApi) {
+    return;
+  }
+
+  const snapshot = loadProjectSnapshot();
+  if (!snapshot) {
+    return;
+  }
+
+  isRestoringProject = true;
+  updateState(snapshot.statePatch);
+  viewportApi.importVoxelEntries(snapshot.voxels);
+  updateState({
+    layerColorCounts: viewportApi.getLayerColorCountsSnapshot(),
+  });
+  isRestoringProject = false;
+}
 
 function enableSidebarResizer({
   handle,

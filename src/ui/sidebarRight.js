@@ -13,7 +13,7 @@ import { createPalettePanel } from "./rightSidebar/createPalettePanel.js";
 import { createPropertiesPanel } from "./rightSidebar/createPropertiesPanel.js";
 import { SWATCHES } from "./rightSidebar/swatches.js";
 
-export function createRightSidebar() {
+export function createRightSidebar({ onClearLayer = () => {} } = {}) {
   const sidebar = document.createElement("aside");
   sidebar.className = "sidebar sidebar-right";
 
@@ -36,6 +36,7 @@ export function createRightSidebar() {
       setActiveLayer,
       removeLayer,
       toggleLayerVisibility,
+      clearLayer: onClearLayer,
     }),
   );
 

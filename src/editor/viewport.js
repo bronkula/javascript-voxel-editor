@@ -118,6 +118,10 @@ export function createViewport(container) {
   animate();
 
   return {
+    clearLayerVoxels: (layerId) => voxelWorld.clearLayerVoxels(layerId),
+    exportVoxelEntries: () => voxelWorld.exportVoxelEntries(),
+    importVoxelEntries: (entries) => voxelWorld.importVoxelEntries(entries),
+    getLayerColorCountsSnapshot: () => voxelWorld.getLayerColorCountsSnapshot(),
     dispose: () => {
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
       renderer.domElement.removeEventListener("pointerleave", onPointerLeave);

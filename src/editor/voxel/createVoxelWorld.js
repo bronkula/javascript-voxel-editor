@@ -386,7 +386,23 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     }
 
     const { activeLayerId, activeSwatch } = getState();
-    const key = toVoxelKey(activeLayerId, snappedCenter);
+    return upsertVoxel({
+      layerId: activeLayerId,
+      swatch: activeSwatch,
+      center: snappedCenter,
+      replaceExisting,
+      recordChanges: true,
+    });
+  }
+
+  function upsertVoxel({
+    layerId,
+    swatch,
+    center,
+    replaceExisting = false,
+    recordChanges = false,
+  }) {
+    const key = toVoxelKey(layerId, center);
     const existingVoxel = voxelByKey.get(key);
     if (existingVoxel) {
       if (!replaceExisting) {
@@ -394,34 +410,34 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
       }
 
       const existingSwatch = existingVoxel.userData?.swatch;
-      if (existingSwatch === activeSwatch) {
+      if (existingSwatch === swatch) {
         return true;
       }
 
       existingVoxel.parent?.remove(existingVoxel);
       voxelByKey.delete(key);
-      if (existingSwatch) {
-        recordVoxelRemoved(activeLayerId, existingSwatch);
+      if (recordChanges && existingSwatch) {
+        recordVoxelRemoved(layerId, existingSwatch);
       }
     }
 
-    let layerGroup = layerGroups.get(activeLayerId);
+    let layerGroup = layerGroups.get(layerId);
     if (!layerGroup) {
       layerGroup = new THREE.Group();
-      layerGroups.set(activeLayerId, layerGroup);
+      layerGroups.set(layerId, layerGroup);
       voxelRoot.add(layerGroup);
     }
 
     const layerMeta = getState().layers.find(
-      (layer) => layer.id === activeLayerId,
+      (layer) => layer.id === layerId,
     );
     applyLayerVisibilityToGroup(layerGroup, layerMeta);
 
-    const materialKey = `${activeLayerId}:${activeSwatch}`;
+    const materialKey = `${layerId}:${swatch}`;
     let material = materialByLayerColor.get(materialKey);
     if (!material) {
       material = new THREE.MeshStandardMaterial({
-        color: new THREE.Color(activeSwatch),
+        color: new THREE.Color(swatch),
         roughness: 0.84,
         metalness: 0.05,
       });
@@ -429,12 +445,14 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     }
 
     const voxel = new THREE.Mesh(voxelGeometry, material);
-    voxel.position.copy(snappedCenter);
-    voxel.userData.layerId = activeLayerId;
-    voxel.userData.swatch = activeSwatch;
+    voxel.position.copy(center);
+    voxel.userData.layerId = layerId;
+    voxel.userData.swatch = swatch;
     layerGroup.add(voxel);
     voxelByKey.set(key, voxel);
-    recordVoxelPlaced(activeLayerId, activeSwatch);
+    if (recordChanges) {
+      recordVoxelPlaced(layerId, swatch);
+    }
     return true;
   }
 
@@ -458,6 +476,101 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
       recordVoxelRemoved(activeLayerId, swatch);
     }
     return true;
+  }
+
+  function clearLayerVoxels(layerId) {
+    let removedCount = 0;
+    for (const [key, voxel] of [...voxelByKey.entries()]) {
+      if (voxel.userData.layerId !== layerId) {
+        continue;
+      }
+
+      voxel.parent?.remove(voxel);
+      voxelByKey.delete(key);
+      removedCount += 1;
+    }
+
+    return removedCount;
+  }
+
+  function clearAllVoxels() {
+    for (const voxel of voxelByKey.values()) {
+      voxel.parent?.remove(voxel);
+    }
+    voxelByKey.clear();
+  }
+
+  function exportVoxelEntries() {
+    const entries = [];
+    for (const voxel of voxelByKey.values()) {
+      const index = centerToIndex(voxel.position);
+      entries.push({
+        layerId: voxel.userData.layerId,
+        swatch: voxel.userData.swatch,
+        x: index.x,
+        y: index.y,
+        z: index.z,
+      });
+    }
+    return entries;
+  }
+
+  function importVoxelEntries(entries) {
+    clearAllVoxels();
+
+    for (const entry of entries ?? []) {
+      if (!entry || typeof entry !== "object") {
+        continue;
+      }
+
+      if (
+        typeof entry.layerId !== "string" ||
+        typeof entry.swatch !== "string" ||
+        !Number.isFinite(entry.x) ||
+        !Number.isFinite(entry.y) ||
+        !Number.isFinite(entry.z)
+      ) {
+        continue;
+      }
+
+      const center = indexToCenter({
+        x: entry.x,
+        y: entry.y,
+        z: entry.z,
+      });
+
+      if (!isInsideBounds(center, gridHalf) || center.y < 0.5) {
+        continue;
+      }
+
+      upsertVoxel({
+        layerId: entry.layerId,
+        swatch: entry.swatch,
+        center,
+        replaceExisting: true,
+        recordChanges: false,
+      });
+    }
+
+    syncLayerGroupsFromState();
+  }
+
+  function getLayerColorCountsSnapshot() {
+    const counts = {};
+    for (const layer of getState().layers) {
+      counts[layer.id] = {};
+    }
+
+    for (const voxel of voxelByKey.values()) {
+      const layerId = voxel.userData.layerId;
+      const swatch = voxel.userData.swatch;
+      if (!counts[layerId]) {
+        counts[layerId] = {};
+      }
+      counts[layerId][swatch] = (counts[layerId][swatch] ?? 0) + 1;
+    }
+
+    return counts;
   }
 
   function pickCellOnPlane(event, normal, anchor) {
@@ -1005,6 +1118,10 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     onPointerLeave,
     onPointerDown,
     onPointerUp,
+    clearLayerVoxels,
+    exportVoxelEntries,
+    importVoxelEntries,
+    getLayerColorCountsSnapshot,
     dispose: () => {
       cancelShapeTool();
       unsubscribe();

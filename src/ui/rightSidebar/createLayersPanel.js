@@ -8,6 +8,7 @@ export function createLayersPanel({
   setActiveLayer,
   removeLayer,
   toggleLayerVisibility,
+  clearLayer,
 }) {
   const container = document.createElement("div");
   container.className = "panel-card layers-panel";
@@ -41,6 +42,7 @@ export function createLayersPanel({
           setActiveLayer,
           removeLayer,
           toggleLayerVisibility,
+          clearLayer,
         }),
       );
     }
@@ -59,6 +61,7 @@ function createLayerRow({
   setActiveLayer,
   removeLayer,
   toggleLayerVisibility,
+  clearLayer,
 }) {
   const row = document.createElement("div");
   row.className = "layer-row";
@@ -95,7 +98,15 @@ function createLayerRow({
   remove.title = "Remove Layer";
   remove.addEventListener("click", () => removeLayer(layer.id));
 
-  actions.append(toggle, remove);
+  const clear = document.createElement("button");
+  clear.type = "button";
+  clear.className = "layer-mini-button layer-clear-button";
+  clear.textContent = "C";
+  clear.title = "Clear Layer Voxels";
+  clear.setAttribute("aria-label", "Clear Layer Voxels");
+  clear.addEventListener("click", () => clearLayer(layer.id));
+
+  actions.append(toggle, clear, remove);
   top.append(name, actions);
 
   const palette = createLayerPalette(state.layerColorCounts[layer.id] ?? {});
