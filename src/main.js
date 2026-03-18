@@ -22,19 +22,13 @@ topbar.innerHTML = `
 
 const workspace = document.createElement("main");
 workspace.className = "workspace";
-workspace.style.setProperty("--left-sidebar-width", "220px");
+workspace.style.setProperty("--left-sidebar-width", "72px");
 workspace.style.setProperty("--right-sidebar-width", "290px");
 
 const leftSidebar = createLeftSidebar();
 const rightSidebar = createRightSidebar();
 const viewportWrap = document.createElement("section");
 viewportWrap.className = "viewport-wrap";
-
-const leftResizeHandle = document.createElement("div");
-leftResizeHandle.className = "resize-handle resize-handle-left";
-leftResizeHandle.setAttribute("role", "separator");
-leftResizeHandle.setAttribute("aria-orientation", "vertical");
-leftResizeHandle.setAttribute("aria-label", "Resize left sidebar");
 
 const rightResizeHandle = document.createElement("div");
 rightResizeHandle.className = "resize-handle resize-handle-right";
@@ -44,7 +38,6 @@ rightResizeHandle.setAttribute("aria-label", "Resize right sidebar");
 
 workspace.append(
   leftSidebar,
-  leftResizeHandle,
   viewportWrap,
   rightResizeHandle,
   rightSidebar,
@@ -53,14 +46,6 @@ shell.append(topbar, workspace);
 app.appendChild(shell);
 
 createViewport(viewportWrap);
-enableSidebarResizer({
-  handle: leftResizeHandle,
-  workspace,
-  cssVar: "--left-sidebar-width",
-  startFrom: "left",
-  min: 160,
-  max: 420,
-});
 enableSidebarResizer({
   handle: rightResizeHandle,
   workspace,

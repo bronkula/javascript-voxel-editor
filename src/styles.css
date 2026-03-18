@@ -67,8 +67,7 @@ body {
 .workspace {
   display: grid;
   grid-template-columns:
-    var(--left-sidebar-width, 220px)
-    10px
+    var(--left-sidebar-width, 72px)
     minmax(0, 1fr)
     10px
     var(--right-sidebar-width, 290px);
@@ -117,6 +116,18 @@ body.is-resizing-layout * {
   border-radius: 12px;
   padding: 12px;
   overflow: auto;
+}
+
+.sidebar-left {
+  padding: 8px;
+}
+
+.sidebar-left .panel-title {
+  display: none;
+}
+
+.sidebar-left .tool-list {
+  align-items: center;
 }
 
 .panel-title {
