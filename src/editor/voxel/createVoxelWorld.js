@@ -21,7 +21,14 @@ const AXIS_Y = new THREE.Vector3(0, 1, 0);
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 
-export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState }) {
+export function createVoxelWorld({
+  scene,
+  camera,
+  domElement,
+  gridHalf,
+  getState,
+  setBaseGridVisible = () => {},
+}) {
   const voxelGeometry = new THREE.BoxGeometry(1, 1, 1);
   const hoverMarker = new THREE.Mesh(
     new THREE.PlaneGeometry(1, 1),
@@ -48,6 +55,16 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     opacity: 0.45,
     depthWrite: false,
   });
+
+  const interactionPlane = new THREE.GridHelper(
+    gridHalf * 2,
+    gridHalf * 2,
+    0xe1c37d,
+    0xc8a86b,
+  );
+  interactionPlane.visible = false;
+  setGridOpacity(interactionPlane.material, 0.18);
+  scene.add(interactionPlane);
 
   const layerGroups = new Map();
   const voxelByKey = new Map();
@@ -181,6 +198,7 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
         lineTool.toolId = activeTool;
         lineTool.normal = placement.normal.clone();
         lineTool.anchor = placement.placePosition.clone();
+        showInteractionPlane(lineTool.normal, lineTool.anchor);
         lineTool.startCell = placement.placePosition.clone();
         lineTool.endCell = placement.placePosition.clone();
         linePreviewMaterial.color.set(activeSwatch);
@@ -239,6 +257,7 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     dragDraw.pointerId = event.pointerId;
     dragDraw.normal = placement.normal.clone();
     dragDraw.anchor = placement.placePosition.clone();
+    showInteractionPlane(dragDraw.normal, dragDraw.anchor);
     dragDraw.startCell = placement.placePosition.clone();
     dragDraw.lastCell = placement.placePosition.clone();
 
@@ -267,6 +286,7 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     dragDraw.anchor = null;
     dragDraw.startCell = null;
     dragDraw.lastCell = null;
+    hideInteractionPlane();
   }
 
   function pickPlacement(event) {
@@ -366,7 +386,7 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     );
     const placePosition = snapCenter(hit.object.position.clone());
 
-    if (!isInsideBounds(placePosition, gridHalf) || placePosition.y < 0.5) {
+    if (!isInsideBounds(placePosition, gridHalf)) {
       return null;
     }
 
@@ -381,7 +401,7 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
 
   function placeVoxel(centerPosition, { replaceExisting = false } = {}) {
     const snappedCenter = snapCenter(centerPosition.clone());
-    if (!isInsideBounds(snappedCenter, gridHalf) || snappedCenter.y < 0.5) {
+    if (!isInsideBounds(snappedCenter, gridHalf)) {
       return false;
     }
 
@@ -458,7 +478,7 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
 
   function removeVoxel(centerPosition) {
     const snappedCenter = snapCenter(centerPosition.clone());
-    if (!isInsideBounds(snappedCenter, gridHalf) || snappedCenter.y < 0.5) {
+    if (!isInsideBounds(snappedCenter, gridHalf)) {
       return false;
     }
 
@@ -539,7 +559,7 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
         z: entry.z,
       });
 
-      if (!isInsideBounds(center, gridHalf) || center.y < 0.5) {
+      if (!isInsideBounds(center, gridHalf)) {
         continue;
       }
 
@@ -591,7 +611,7 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     }
 
     const snapped = snapPointToPlaneGrid(hitPoint.clone(), normal, anchor);
-    if (!isInsideBounds(snapped, gridHalf) || snapped.y < 0.5) {
+    if (!isInsideBounds(snapped, gridHalf)) {
       return null;
     }
 
@@ -1087,6 +1107,37 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     lineTool.endCell = null;
     lineTool.previewCenters = [];
     linePreviewRoot.clear();
+    hideInteractionPlane();
+  }
+
+  function showInteractionPlane(normal, anchor) {
+    if (!normal || !anchor) {
+      hideInteractionPlane();
+      return;
+    }
+
+    if (isBasePlaneInteraction(normal, anchor)) {
+      hideInteractionPlane();
+      return;
+    }
+
+    const cameraSide = camera.position.clone().sub(anchor).dot(normal);
+    const backDirection = cameraSide >= 0 ? -1 : 1;
+    const planeAxes = getPlaneAxes(normal);
+
+    interactionPlane.visible = true;
+    interactionPlane.quaternion.setFromUnitVectors(AXIS_Y, normal);
+    interactionPlane.position
+      .copy(anchor)
+      .add(planeAxes.axisA.clone().multiplyScalar(-0.5))
+      .add(planeAxes.axisB.clone().multiplyScalar(-0.5))
+      .add(normal.clone().multiplyScalar(0.52 * backDirection));
+    setBaseGridVisible(false);
+  }
+
+  function hideInteractionPlane() {
+    interactionPlane.visible = false;
+    setBaseGridVisible(true);
   }
 
   function syncLayerGroupsFromState() {
@@ -1125,10 +1176,17 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     dispose: () => {
       cancelShapeTool();
       unsubscribe();
+      setBaseGridVisible(true);
       hoverMarker.geometry.dispose();
       hoverMarker.material.dispose();
       voxelGeometry.dispose();
       linePreviewMaterial.dispose();
+      if (Array.isArray(interactionPlane.material)) {
+        interactionPlane.material.forEach((material) => material.dispose());
+      } else {
+        interactionPlane.material.dispose();
+      }
+      interactionPlane.geometry.dispose();
       materialByLayerColor.forEach((material) => material.dispose());
     },
   };
@@ -1175,6 +1233,21 @@ function layerOpacity(visibility) {
   return 1;
 }
 
+function setGridOpacity(material, opacity) {
+  if (Array.isArray(material)) {
+    for (const current of material) {
+      current.transparent = true;
+      current.opacity = opacity;
+      current.depthWrite = false;
+    }
+    return;
+  }
+
+  material.transparent = true;
+  material.opacity = opacity;
+  material.depthWrite = false;
+}
+
 function findFirstInteractableVoxelHit(hits, layers) {
   for (const hit of hits) {
     const layerId = hit.object?.userData?.layerId;
@@ -1193,6 +1266,31 @@ function findFirstInteractableVoxelHit(hits, layers) {
 function isLayerInteractable(layerId, layers) {
   const layer = layers.find((item) => item.id === layerId);
   return getLayerVisibility(layer) !== "hidden";
+}
+
+function getPlaneAxes(normal) {
+  if (Math.abs(normal.x) > 0.5) {
+    return {
+      axisA: new THREE.Vector3(0, 1, 0),
+      axisB: new THREE.Vector3(0, 0, 1),
+    };
+  }
+
+  if (Math.abs(normal.y) > 0.5) {
+    return {
+      axisA: new THREE.Vector3(1, 0, 0),
+      axisB: new THREE.Vector3(0, 0, 1),
+    };
+  }
+
+  return {
+    axisA: new THREE.Vector3(1, 0, 0),
+    axisB: new THREE.Vector3(0, 1, 0),
+  };
+}
+
+function isBasePlaneInteraction(normal, anchor) {
+  return Math.abs(normal.y) > 0.5 && Math.abs(anchor.y - 0.5) < 0.001;
 }
 
 function planeLockToNormal(planeLock) {

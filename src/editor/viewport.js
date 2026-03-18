@@ -80,6 +80,9 @@ export function createViewport(container) {
     domElement: renderer.domElement,
     gridHalf,
     getState,
+    setBaseGridVisible: (isVisible) => {
+      grid.visible = isVisible;
+    },
   });
 
   const onPointerMove = (event) => voxelWorld.onPointerMove(event);
