@@ -3,7 +3,7 @@ const listeners = new Set();
 const state = {
   activeTool: "draw",
   activeLayer: "Layer 1",
-  activeSwatch: "#f4c95d",
+  activeSwatch: "#c7b07a",
   transformMode: "rotate",
 };
 

@@ -1,12 +1,22 @@
 import { getState, updateState } from "../state/editorState.js";
 
 const swatches = [
-  "#f4c95d",
-  "#3f88c5",
-  "#e63946",
-  "#2a9d8f",
-  "#8d99ae",
-  "#f77f00",
+  "#c7b07a",
+  "#b88a57",
+  "#9f744a",
+  "#7f5a3a",
+  "#6c4f35",
+  "#5b4330",
+  "#8c6a4a",
+  "#a27d5c",
+  "#8a8b62",
+  "#6f7a55",
+  "#596648",
+  "#4d5740",
+  "#7d6f5f",
+  "#695e52",
+  "#5a5148",
+  "#473f39",
 ];
 
 export function createRightSidebar() {
