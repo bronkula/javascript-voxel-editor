@@ -58,4 +58,19 @@ describe("editorState", () => {
     expect(removed).toBe(true);
     expect(getState().layers.some((layer) => layer.id === id)).toBe(false);
   });
+
+  test("tool settings persist per tool independently", () => {
+    const snapshot = structuredClone(getState());
+
+    updateState({ activeTool: "square" });
+    updateState({ shapeFilled: false });
+
+    updateState({ activeTool: "circle" });
+    updateState({ shapeFilled: true });
+
+    expect(getState().toolSettings.square.shapeFilled).toBe(false);
+    expect(getState().toolSettings.circle.shapeFilled).toBe(true);
+
+    updateState(snapshot);
+  });
 });

@@ -1,5 +1,10 @@
 import { clampInteger } from "../../utils/number.js";
-import { isShapeTool, TOOL_LIMITS } from "../../tools/toolConfig.js";
+import {
+  getToolSetting,
+  isShapeTool,
+  TOOL_DEFAULTS,
+  TOOL_LIMITS,
+} from "../../tools/toolConfig.js";
 
 export function createPropertiesPanel({ getState, updateState, subscribe }) {
   const container = document.createElement("div");
@@ -11,13 +16,20 @@ export function createPropertiesPanel({ getState, updateState, subscribe }) {
 
   const sync = () => {
     const state = getState();
+    const activeTool = state.activeTool;
+    const activeSettings = state.toolSettings?.[activeTool] ?? {};
     controlsRoot.innerHTML = "";
 
-    if (state.activeTool === "draw") {
+    if (activeTool === "draw") {
       controlsRoot.appendChild(
         createNumberControl({
           label: "Draw Size",
-          value: state.drawSize,
+          value: getToolSetting(
+            state.toolSettings,
+            "draw",
+            "drawSize",
+            TOOL_DEFAULTS.drawSize,
+          ),
           min: TOOL_LIMITS.drawSize.min,
           max: TOOL_LIMITS.drawSize.max,
           onInput: (next) => updateState({ drawSize: next }),
@@ -25,11 +37,16 @@ export function createPropertiesPanel({ getState, updateState, subscribe }) {
       );
     }
 
-    if (state.activeTool === "line") {
+    if (activeTool === "line") {
       controlsRoot.appendChild(
         createNumberControl({
           label: "Line Width",
-          value: state.lineWidth,
+          value: getToolSetting(
+            state.toolSettings,
+            "line",
+            "lineWidth",
+            TOOL_DEFAULTS.lineWidth,
+          ),
           min: TOOL_LIMITS.lineWidth.min,
           max: TOOL_LIMITS.lineWidth.max,
           onInput: (next) => updateState({ lineWidth: next }),
@@ -37,25 +54,27 @@ export function createPropertiesPanel({ getState, updateState, subscribe }) {
       );
     }
 
-    if (isShapeTool(state.activeTool)) {
+    if (isShapeTool(activeTool)) {
       controlsRoot.appendChild(
         createToggleControl({
           label: "Filled",
-          checked: state.shapeFilled,
+          checked: activeSettings.shapeFilled ?? TOOL_DEFAULTS.shapeFilled,
           onInput: (checked) => updateState({ shapeFilled: checked }),
         }),
       );
       controlsRoot.appendChild(
         createToggleControl({
           label: "Locked Aspect Ratio",
-          checked: state.shapeLockAspect,
+          checked:
+            activeSettings.shapeLockAspect ?? TOOL_DEFAULTS.shapeLockAspect,
           onInput: (checked) => updateState({ shapeLockAspect: checked }),
         }),
       );
       controlsRoot.appendChild(
         createToggleControl({
           label: "Origin At Center",
-          checked: state.shapeOriginCenter,
+          checked:
+            activeSettings.shapeOriginCenter ?? TOOL_DEFAULTS.shapeOriginCenter,
           onInput: (checked) => updateState({ shapeOriginCenter: checked }),
         }),
       );

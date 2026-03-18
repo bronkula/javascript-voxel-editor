@@ -5,7 +5,12 @@ import {
   signWithFallback,
   sortedRange,
 } from "../../utils/number.js";
-import { isConstructionTool, TOOL_LIMITS } from "../../tools/toolConfig.js";
+import {
+  getToolSetting,
+  isConstructionTool,
+  TOOL_DEFAULTS,
+  TOOL_LIMITS,
+} from "../../tools/toolConfig.js";
 
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
@@ -405,7 +410,7 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
   }
 
   function getShapeCenters(toolId, startCenter, endCenter, normal) {
-    const settings = getToolSettings();
+    const settings = getToolSettings(toolId);
 
     if (toolId === "line") {
       return getLineCentersWithWidth(
@@ -736,14 +741,18 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
   }
 
   function drawBrushLine(fromCenter, toCenter, normal) {
-    const settings = getToolSettings();
+    const settings = getToolSettings("draw");
     const centers = getLineCenters(fromCenter, toCenter);
     for (const center of centers) {
       placeDrawBrush(center, normal, settings.drawSize);
     }
   }
 
-  function placeDrawBrush(center, normal, size = getToolSettings().drawSize) {
+  function placeDrawBrush(
+    center,
+    normal,
+    size = getToolSettings("draw").drawSize,
+  ) {
     const axes = getAxesForNormal(normal);
     const index = centerToIndex(center);
     const [minOffset, maxOffset] = getOffsetRange(size);
@@ -758,22 +767,53 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     }
   }
 
-  function getToolSettings() {
+  function getToolSettings(toolId) {
     const state = getState();
     return {
       drawSize: clampInteger(
-        state.drawSize,
+        getToolSetting(
+          state.toolSettings,
+          toolId,
+          "drawSize",
+          TOOL_DEFAULTS.drawSize,
+        ),
         TOOL_LIMITS.drawSize.min,
         TOOL_LIMITS.drawSize.max,
       ),
       lineWidth: clampInteger(
-        state.lineWidth,
+        getToolSetting(
+          state.toolSettings,
+          toolId,
+          "lineWidth",
+          TOOL_DEFAULTS.lineWidth,
+        ),
         TOOL_LIMITS.lineWidth.min,
         TOOL_LIMITS.lineWidth.max,
       ),
-      shapeFilled: state.shapeFilled !== false,
-      shapeLockAspect: state.shapeLockAspect !== false,
-      shapeOriginCenter: state.shapeOriginCenter === true,
+      shapeFilled: Boolean(
+        getToolSetting(
+          state.toolSettings,
+          toolId,
+          "shapeFilled",
+          TOOL_DEFAULTS.shapeFilled,
+        ),
+      ),
+      shapeLockAspect: Boolean(
+        getToolSetting(
+          state.toolSettings,
+          toolId,
+          "shapeLockAspect",
+          TOOL_DEFAULTS.shapeLockAspect,
+        ),
+      ),
+      shapeOriginCenter: Boolean(
+        getToolSetting(
+          state.toolSettings,
+          toolId,
+          "shapeOriginCenter",
+          TOOL_DEFAULTS.shapeOriginCenter,
+        ),
+      ),
     };
   }
 

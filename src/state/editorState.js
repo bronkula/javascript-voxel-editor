@@ -1,5 +1,9 @@
 import { clampInteger } from "../utils/number.js";
-import { TOOL_DEFAULTS, TOOL_LIMITS } from "../tools/toolConfig.js";
+import {
+  TOOL_DEFAULTS,
+  TOOL_LIMITS,
+  TOOL_SETTINGS_DEFAULTS,
+} from "../tools/toolConfig.js";
 
 const listeners = new Set();
 
@@ -14,11 +18,7 @@ const state = {
   activeLayerId: initialLayer.id,
   activeSwatch: "#8f4b43",
   transformMode: "rotate",
-  drawSize: TOOL_DEFAULTS.drawSize,
-  lineWidth: TOOL_DEFAULTS.lineWidth,
-  shapeFilled: TOOL_DEFAULTS.shapeFilled,
-  shapeLockAspect: TOOL_DEFAULTS.shapeLockAspect,
-  shapeOriginCenter: TOOL_DEFAULTS.shapeOriginCenter,
+  toolSettings: structuredClone(TOOL_SETTINGS_DEFAULTS),
   planeLock: "auto",
   layers: [initialLayer],
   layerColorCounts: {
@@ -41,32 +41,53 @@ export function updateState(patch) {
     delete patch.activeLayer;
   }
 
+  const activeToolPatch = {};
+
   if (patch.drawSize != null) {
-    patch.drawSize = clampInteger(
+    activeToolPatch.drawSize = clampInteger(
       patch.drawSize,
       TOOL_LIMITS.drawSize.min,
       TOOL_LIMITS.drawSize.max,
     );
+    delete patch.drawSize;
   }
 
   if (patch.lineWidth != null) {
-    patch.lineWidth = clampInteger(
+    activeToolPatch.lineWidth = clampInteger(
       patch.lineWidth,
       TOOL_LIMITS.lineWidth.min,
       TOOL_LIMITS.lineWidth.max,
     );
+    delete patch.lineWidth;
   }
 
   if (patch.shapeFilled != null) {
-    patch.shapeFilled = Boolean(patch.shapeFilled);
+    activeToolPatch.shapeFilled = Boolean(patch.shapeFilled);
+    delete patch.shapeFilled;
   }
 
   if (patch.shapeLockAspect != null) {
-    patch.shapeLockAspect = Boolean(patch.shapeLockAspect);
+    activeToolPatch.shapeLockAspect = Boolean(patch.shapeLockAspect);
+    delete patch.shapeLockAspect;
   }
 
   if (patch.shapeOriginCenter != null) {
-    patch.shapeOriginCenter = Boolean(patch.shapeOriginCenter);
+    activeToolPatch.shapeOriginCenter = Boolean(patch.shapeOriginCenter);
+    delete patch.shapeOriginCenter;
+  }
+
+  if (Object.keys(activeToolPatch).length > 0) {
+    patch.toolSettings = {
+      ...state.toolSettings,
+      [state.activeTool]: {
+        ...(state.toolSettings[state.activeTool] ?? {}),
+        ...activeToolPatch,
+      },
+    };
+  }
+
+  if (patch.toolSettings != null) {
+    patch.toolSettings = sanitizeToolSettings(patch.toolSettings);
   }
 
   Object.assign(state, patch);
@@ -168,4 +189,47 @@ function nextLayerName(layers) {
 
 function emit() {
   listeners.forEach((listener) => listener(state));
+}
+
+function sanitizeToolSettings(toolSettings) {
+  const next = structuredClone(TOOL_SETTINGS_DEFAULTS);
+
+  for (const [toolId, settings] of Object.entries(toolSettings ?? {})) {
+    if (typeof settings !== "object" || settings == null) {
+      continue;
+    }
+
+    const current = next[toolId] ?? {};
+    next[toolId] = { ...current };
+
+    if (settings.drawSize != null) {
+      next[toolId].drawSize = clampInteger(
+        settings.drawSize,
+        TOOL_LIMITS.drawSize.min,
+        TOOL_LIMITS.drawSize.max,
+      );
+    }
+
+    if (settings.lineWidth != null) {
+      next[toolId].lineWidth = clampInteger(
+        settings.lineWidth,
+        TOOL_LIMITS.lineWidth.min,
+        TOOL_LIMITS.lineWidth.max,
+      );
+    }
+
+    if (settings.shapeFilled != null) {
+      next[toolId].shapeFilled = Boolean(settings.shapeFilled);
+    }
+
+    if (settings.shapeLockAspect != null) {
+      next[toolId].shapeLockAspect = Boolean(settings.shapeLockAspect);
+    }
+
+    if (settings.shapeOriginCenter != null) {
+      next[toolId].shapeOriginCenter = Boolean(settings.shapeOriginCenter);
+    }
+  }
+
+  return next;
 }

@@ -28,10 +28,44 @@ export const TOOL_DEFAULTS = {
   shapeOriginCenter: false,
 };
 
+export const TOOL_SETTINGS_DEFAULTS = {
+  draw: {
+    drawSize: TOOL_DEFAULTS.drawSize,
+  },
+  line: {
+    lineWidth: TOOL_DEFAULTS.lineWidth,
+  },
+  square: {
+    shapeFilled: TOOL_DEFAULTS.shapeFilled,
+    shapeLockAspect: TOOL_DEFAULTS.shapeLockAspect,
+    shapeOriginCenter: TOOL_DEFAULTS.shapeOriginCenter,
+  },
+  circle: {
+    shapeFilled: TOOL_DEFAULTS.shapeFilled,
+    shapeLockAspect: TOOL_DEFAULTS.shapeLockAspect,
+    shapeOriginCenter: TOOL_DEFAULTS.shapeOriginCenter,
+  },
+  cube: {
+    shapeFilled: TOOL_DEFAULTS.shapeFilled,
+    shapeLockAspect: TOOL_DEFAULTS.shapeLockAspect,
+    shapeOriginCenter: TOOL_DEFAULTS.shapeOriginCenter,
+  },
+  sphere: {
+    shapeFilled: TOOL_DEFAULTS.shapeFilled,
+    shapeLockAspect: TOOL_DEFAULTS.shapeLockAspect,
+    shapeOriginCenter: TOOL_DEFAULTS.shapeOriginCenter,
+  },
+};
+
 export function isShapeTool(toolId) {
   return SHAPE_TOOL_ID_SET.has(toolId);
 }
 
 export function isConstructionTool(toolId) {
   return CONSTRUCTION_TOOL_ID_SET.has(toolId);
+}
+
+export function getToolSetting(toolSettings, toolId, key, fallback) {
+  const value = toolSettings?.[toolId]?.[key];
+  return value == null ? fallback : value;
 }
