@@ -1,4 +1,5 @@
 import { getState, updateState, subscribe } from "../state/editorState.js";
+import { createSvgIcon } from "../utils/dom.js";
 
 const modes = [
   { id: "rotate", label: "Rotate", icon: rotateIcon },
@@ -89,11 +90,7 @@ export function createViewportOverlayControls({ onResetHome }) {
 }
 
 function iconBase() {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 16 16");
-  svg.setAttribute("aria-hidden", "true");
-  svg.classList.add("mode-icon");
-  return svg;
+  return createSvgIcon("mode-icon");
 }
 
 function rotateIcon() {

@@ -17,6 +17,15 @@ export function createRightSidebar() {
   const sidebar = document.createElement("aside");
   sidebar.className = "sidebar sidebar-right";
 
+  sidebar.appendChild(createSectionTitle("Color / Material"));
+  sidebar.appendChild(
+    createPalettePanel({
+      getState,
+      updateState,
+      swatches: SWATCHES,
+    }),
+  );
+
   sidebar.appendChild(createSectionTitle("Layers"));
   sidebar.appendChild(
     createLayersPanel({
@@ -31,14 +40,11 @@ export function createRightSidebar() {
   );
 
   sidebar.appendChild(createSectionTitle("Properties"));
-  sidebar.appendChild(createPropertiesPanel(getState));
-
-  sidebar.appendChild(createSectionTitle("Color / Material"));
   sidebar.appendChild(
-    createPalettePanel({
+    createPropertiesPanel({
       getState,
       updateState,
-      swatches: SWATCHES,
+      subscribe,
     }),
   );
 

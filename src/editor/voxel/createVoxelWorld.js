@@ -1,5 +1,11 @@
 import * as THREE from "three";
 import { recordVoxelPlaced, subscribe } from "../../state/editorState.js";
+import {
+  clampInteger,
+  signWithFallback,
+  sortedRange,
+} from "../../utils/number.js";
+import { isConstructionTool, TOOL_LIMITS } from "../../tools/toolConfig.js";
 
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
@@ -54,6 +60,7 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
 
   const lineTool = {
     isActive: false,
+    toolId: null,
     normal: null,
     anchor: null,
     startCell: null,
@@ -69,8 +76,11 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
 
     const state = getState();
     linePreviewMaterial.color.set(state.activeSwatch);
-    if (state.activeTool !== "line") {
-      cancelLineTool();
+    if (
+      state.activeTool !== lineTool.toolId ||
+      !isConstructionTool(state.activeTool)
+    ) {
+      cancelShapeTool();
     }
   });
   syncLayerGroupsFromState();
@@ -87,7 +97,12 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
       hoverMarker.position.copy(currentCell.clone().add(lineTool.normal.clone().multiplyScalar(0.01)));
       hoverMarker.quaternion.setFromUnitVectors(AXIS_Z, lineTool.normal);
 
-      updateLinePreview(lineTool.startCell, currentCell);
+      updateShapePreview(
+        lineTool.toolId,
+        lineTool.startCell,
+        currentCell,
+        lineTool.normal,
+      );
       return;
     }
 
@@ -103,9 +118,9 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
       hoverMarker.quaternion.setFromUnitVectors(AXIS_Z, dragDraw.normal);
 
       if (event.shiftKey) {
-        drawLine(dragDraw.startCell, currentCell);
+        drawBrushLine(dragDraw.startCell, currentCell, dragDraw.normal);
       } else {
-        drawLine(dragDraw.lastCell, currentCell);
+        drawBrushLine(dragDraw.lastCell, currentCell, dragDraw.normal);
         dragDraw.lastCell = currentCell;
       }
       return;
@@ -129,7 +144,11 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
 
   function onPointerDown(event) {
     const { activeTool, activeSwatch } = getState();
-    if (activeTool === "line") {
+    if (isConstructionTool(activeTool)) {
+      if (lineTool.isActive && lineTool.toolId !== activeTool) {
+        cancelShapeTool();
+      }
+
       if (!lineTool.isActive) {
         const placement = pickPlacement(event);
         if (!placement) {
@@ -137,12 +156,18 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
         }
 
         lineTool.isActive = true;
+        lineTool.toolId = activeTool;
         lineTool.normal = placement.normal.clone();
         lineTool.anchor = placement.placePosition.clone();
         lineTool.startCell = placement.placePosition.clone();
         lineTool.endCell = placement.placePosition.clone();
         linePreviewMaterial.color.set(activeSwatch);
-        updateLinePreview(lineTool.startCell, lineTool.startCell);
+        updateShapePreview(
+          activeTool,
+          lineTool.startCell,
+          lineTool.startCell,
+          lineTool.normal,
+        );
 
         hoverMarker.visible = true;
         hoverMarker.material.color.set(activeSwatch);
@@ -154,14 +179,20 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
       }
 
       const endCell =
-        pickCellOnPlane(event, lineTool.normal, lineTool.anchor) ?? lineTool.endCell;
+        pickCellOnPlane(event, lineTool.normal, lineTool.anchor) ??
+        lineTool.endCell;
       if (!endCell) {
-        cancelLineTool();
+        cancelShapeTool();
         return;
       }
 
-      updateLinePreview(lineTool.startCell, endCell);
-      commitLinePreview();
+      updateShapePreview(
+        lineTool.toolId,
+        lineTool.startCell,
+        endCell,
+        lineTool.normal,
+      );
+      commitShapePreview();
       return;
     }
 
@@ -174,7 +205,7 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
       return;
     }
 
-    placeVoxel(placement.placePosition);
+    placeDrawBrush(placement.placePosition, placement.normal);
 
     dragDraw.isDrawing = true;
     dragDraw.pointerId = event.pointerId;
@@ -373,11 +404,35 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     return snapped;
   }
 
-  function drawLine(fromCenter, toCenter) {
-    const centers = getLineCenters(fromCenter, toCenter);
-    for (const center of centers) {
-      placeVoxel(center);
+  function getShapeCenters(toolId, startCenter, endCenter, normal) {
+    const settings = getToolSettings();
+
+    if (toolId === "line") {
+      return getLineCentersWithWidth(
+        startCenter,
+        endCenter,
+        normal,
+        settings.lineWidth,
+      );
     }
+
+    if (toolId === "square") {
+      return getSquareCenters(startCenter, endCenter, normal, settings);
+    }
+
+    if (toolId === "circle") {
+      return getCircleCenters(startCenter, endCenter, normal, settings);
+    }
+
+    if (toolId === "cube") {
+      return getCubeCenters(startCenter, endCenter, normal, settings);
+    }
+
+    if (toolId === "sphere") {
+      return getSphereCenters(startCenter, endCenter, normal, settings);
+    }
+
+    return [];
   }
 
   function getLineCenters(fromCenter, toCenter) {
@@ -412,9 +467,264 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     return centers;
   }
 
-  function updateLinePreview(startCenter, endCenter) {
+  function getLineCentersWithWidth(fromCenter, toCenter, normal, width) {
+    const baseCenters = getLineCenters(fromCenter, toCenter);
+    const [minOffset, maxOffset] = getOffsetRange(width);
+    const axes = getAxesForNormal(normal);
+    const expanded = [];
+    const seen = new Set();
+
+    for (const center of baseCenters) {
+      const index = centerToIndex(center);
+      for (let a = minOffset; a <= maxOffset; a += 1) {
+        for (let b = minOffset; b <= maxOffset; b += 1) {
+          const point = { ...index };
+          setAxisValue(point, axes.axisA, getAxisValue(index, axes.axisA) + a);
+          setAxisValue(point, axes.axisB, getAxisValue(index, axes.axisB) + b);
+          const key = `${point.x}:${point.y}:${point.z}`;
+          if (seen.has(key)) {
+            continue;
+          }
+          seen.add(key);
+          expanded.push(indexToCenter(point));
+        }
+      }
+    }
+
+    return expanded;
+  }
+
+  function getSquareCenters(startCenter, endCenter, normal, settings) {
+    const start = centerToIndex(startCenter);
+    const end = centerToIndex(endCenter);
+    const axes = getAxesForNormal(normal);
+
+    const deltaA =
+      getAxisValue(end, axes.axisA) - getAxisValue(start, axes.axisA);
+    const deltaB =
+      getAxisValue(end, axes.axisB) - getAxisValue(start, axes.axisB);
+    const bounds = getPlanarBounds(start, deltaA, deltaB, axes, settings);
+
+    const centers = [];
+    const normalValue = getAxisValue(start, axes.normalAxis);
+    for (let a = bounds.minA; a <= bounds.maxA; a += 1) {
+      for (let b = bounds.minB; b <= bounds.maxB; b += 1) {
+        const onEdge =
+          a === bounds.minA ||
+          a === bounds.maxA ||
+          b === bounds.minB ||
+          b === bounds.maxB;
+        if (!settings.shapeFilled && !onEdge) {
+          continue;
+        }
+
+        const index = { ...start };
+        setAxisValue(index, axes.axisA, a);
+        setAxisValue(index, axes.axisB, b);
+        setAxisValue(index, axes.normalAxis, normalValue);
+        centers.push(indexToCenter(index));
+      }
+    }
+
+    return centers;
+  }
+
+  function getCircleCenters(startCenter, endCenter, normal, settings) {
+    const startIndex = centerToIndex(startCenter);
+    const endIndex = centerToIndex(endCenter);
+    const axes = getAxesForNormal(normal);
+
+    const deltaA =
+      getAxisValue(endIndex, axes.axisA) - getAxisValue(startIndex, axes.axisA);
+    const deltaB =
+      getAxisValue(endIndex, axes.axisB) - getAxisValue(startIndex, axes.axisB);
+
+    const ellipse = getEllipseSpec(startIndex, deltaA, deltaB, axes, settings);
+
+    if (ellipse.radiusA <= 0 && ellipse.radiusB <= 0) {
+      return [startCenter.clone()];
+    }
+
+    const centers = [];
+    const normalValue = getAxisValue(startIndex, axes.normalAxis);
+    const minA = Math.floor(ellipse.centerA - ellipse.radiusA);
+    const maxA = Math.ceil(ellipse.centerA + ellipse.radiusA);
+    const minB = Math.floor(ellipse.centerB - ellipse.radiusB);
+    const maxB = Math.ceil(ellipse.centerB + ellipse.radiusB);
+
+    for (let a = minA; a <= maxA; a += 1) {
+      for (let b = minB; b <= maxB; b += 1) {
+        const outerValue = ellipseDistance(
+          a,
+          b,
+          ellipse.centerA,
+          ellipse.centerB,
+          ellipse.radiusA,
+          ellipse.radiusB,
+        );
+        if (outerValue > 1) {
+          continue;
+        }
+
+        if (!settings.shapeFilled) {
+          const innerValue = ellipseDistance(
+            a,
+            b,
+            ellipse.centerA,
+            ellipse.centerB,
+            Math.max(ellipse.radiusA - 1, 0.001),
+            Math.max(ellipse.radiusB - 1, 0.001),
+          );
+          if (innerValue <= 1) {
+            continue;
+          }
+        }
+
+        const index = { ...startIndex };
+        setAxisValue(index, axes.axisA, a);
+        setAxisValue(index, axes.axisB, b);
+        setAxisValue(index, axes.normalAxis, normalValue);
+        centers.push(indexToCenter(index));
+      }
+    }
+
+    return centers;
+  }
+
+  function getCubeCenters(startCenter, endCenter, normal, settings) {
+    const start = centerToIndex(startCenter);
+    const end = centerToIndex(endCenter);
+    const axes = getAxesForNormal(normal);
+
+    const deltaA =
+      getAxisValue(end, axes.axisA) - getAxisValue(start, axes.axisA);
+    const deltaB =
+      getAxisValue(end, axes.axisB) - getAxisValue(start, axes.axisB);
+    const bounds = getPlanarBounds(start, deltaA, deltaB, axes, settings);
+    const sizeA = bounds.maxA - bounds.minA + 1;
+    const sizeB = bounds.maxB - bounds.minB + 1;
+    const depth = settings.shapeLockAspect
+      ? Math.max(sizeA, sizeB)
+      : Math.max(1, sizeB);
+
+    const normalStart = getAxisValue(start, axes.normalAxis);
+    const stepNormal = Math.sign(getAxisValue(normal, axes.normalAxis)) || 1;
+    const normalBounds = settings.shapeOriginCenter
+      ? {
+          minN: normalStart - Math.floor((depth - 1) / 2),
+          maxN: normalStart + Math.ceil((depth - 1) / 2),
+        }
+      : depthBoundsFromStart(normalStart, depth, stepNormal);
+
+    const centers = [];
+    for (let a = bounds.minA; a <= bounds.maxA; a += 1) {
+      for (let b = bounds.minB; b <= bounds.maxB; b += 1) {
+        for (let n = normalBounds.minN; n <= normalBounds.maxN; n += 1) {
+          const onShell =
+            a === bounds.minA ||
+            a === bounds.maxA ||
+            b === bounds.minB ||
+            b === bounds.maxB ||
+            n === normalBounds.minN ||
+            n === normalBounds.maxN;
+          if (!settings.shapeFilled && !onShell) {
+            continue;
+          }
+
+          const index = { ...start };
+          setAxisValue(index, axes.axisA, a);
+          setAxisValue(index, axes.axisB, b);
+          setAxisValue(index, axes.normalAxis, n);
+          centers.push(indexToCenter(index));
+        }
+      }
+    }
+
+    return centers;
+  }
+
+  function getSphereCenters(startCenter, endCenter, normal, settings) {
+    const startIndex = centerToIndex(startCenter);
+    const endIndex = centerToIndex(endCenter);
+    const axes = getAxesForNormal(normal);
+
+    const deltaA =
+      getAxisValue(endIndex, axes.axisA) - getAxisValue(startIndex, axes.axisA);
+    const deltaB =
+      getAxisValue(endIndex, axes.axisB) - getAxisValue(startIndex, axes.axisB);
+
+    const ellipse = getEllipseSpec(startIndex, deltaA, deltaB, axes, settings);
+    const radiusN = settings.shapeLockAspect
+      ? Math.max(ellipse.radiusA, ellipse.radiusB)
+      : Math.max(1, ellipse.radiusB);
+
+    if (ellipse.radiusA <= 0 && ellipse.radiusB <= 0 && radiusN <= 0) {
+      return [startCenter.clone()];
+    }
+
+    const centerN = settings.shapeOriginCenter
+      ? getAxisValue(startIndex, axes.normalAxis)
+      : getAxisValue(startIndex, axes.normalAxis) +
+        (Math.sign(getAxisValue(normal, axes.normalAxis)) || 1) * radiusN;
+
+    const centers = [];
+    const minA = Math.floor(ellipse.centerA - ellipse.radiusA);
+    const maxA = Math.ceil(ellipse.centerA + ellipse.radiusA);
+    const minB = Math.floor(ellipse.centerB - ellipse.radiusB);
+    const maxB = Math.ceil(ellipse.centerB + ellipse.radiusB);
+    const minN = Math.floor(centerN - radiusN);
+    const maxN = Math.ceil(centerN + radiusN);
+
+    for (let a = minA; a <= maxA; a += 1) {
+      for (let b = minB; b <= maxB; b += 1) {
+        for (let n = minN; n <= maxN; n += 1) {
+          const outerValue =
+            ellipseDistance(
+              a,
+              b,
+              ellipse.centerA,
+              ellipse.centerB,
+              ellipse.radiusA,
+              ellipse.radiusB,
+            ) +
+            ((n - centerN) * (n - centerN)) /
+              Math.max(radiusN * radiusN, 0.001);
+          if (outerValue > 1) {
+            continue;
+          }
+
+          if (!settings.shapeFilled) {
+            const innerValue =
+              ellipseDistance(
+                a,
+                b,
+                ellipse.centerA,
+                ellipse.centerB,
+                Math.max(ellipse.radiusA - 1, 0.001),
+                Math.max(ellipse.radiusB - 1, 0.001),
+              ) +
+              ((n - centerN) * (n - centerN)) /
+                Math.max((radiusN - 1) * (radiusN - 1), 0.001);
+            if (innerValue <= 1) {
+              continue;
+            }
+          }
+
+          const index = { ...startIndex };
+          setAxisValue(index, axes.axisA, a);
+          setAxisValue(index, axes.axisB, b);
+          setAxisValue(index, axes.normalAxis, n);
+          centers.push(indexToCenter(index));
+        }
+      }
+    }
+
+    return centers;
+  }
+
+  function updateShapePreview(toolId, startCenter, endCenter, normal) {
     lineTool.endCell = endCenter.clone();
-    const centers = getLineCenters(startCenter, endCenter);
+    const centers = getShapeCenters(toolId, startCenter, endCenter, normal);
     lineTool.previewCenters = centers;
 
     linePreviewRoot.clear();
@@ -425,15 +735,58 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     }
   }
 
-  function commitLinePreview() {
+  function drawBrushLine(fromCenter, toCenter, normal) {
+    const settings = getToolSettings();
+    const centers = getLineCenters(fromCenter, toCenter);
+    for (const center of centers) {
+      placeDrawBrush(center, normal, settings.drawSize);
+    }
+  }
+
+  function placeDrawBrush(center, normal, size = getToolSettings().drawSize) {
+    const axes = getAxesForNormal(normal);
+    const index = centerToIndex(center);
+    const [minOffset, maxOffset] = getOffsetRange(size);
+
+    for (let a = minOffset; a <= maxOffset; a += 1) {
+      for (let b = minOffset; b <= maxOffset; b += 1) {
+        const point = { ...index };
+        setAxisValue(point, axes.axisA, getAxisValue(index, axes.axisA) + a);
+        setAxisValue(point, axes.axisB, getAxisValue(index, axes.axisB) + b);
+        placeVoxel(indexToCenter(point));
+      }
+    }
+  }
+
+  function getToolSettings() {
+    const state = getState();
+    return {
+      drawSize: clampInteger(
+        state.drawSize,
+        TOOL_LIMITS.drawSize.min,
+        TOOL_LIMITS.drawSize.max,
+      ),
+      lineWidth: clampInteger(
+        state.lineWidth,
+        TOOL_LIMITS.lineWidth.min,
+        TOOL_LIMITS.lineWidth.max,
+      ),
+      shapeFilled: state.shapeFilled !== false,
+      shapeLockAspect: state.shapeLockAspect !== false,
+      shapeOriginCenter: state.shapeOriginCenter === true,
+    };
+  }
+
+  function commitShapePreview() {
     for (const center of lineTool.previewCenters) {
       placeVoxel(center);
     }
-    cancelLineTool();
+    cancelShapeTool();
   }
 
-  function cancelLineTool() {
+  function cancelShapeTool() {
     lineTool.isActive = false;
+    lineTool.toolId = null;
     lineTool.normal = null;
     lineTool.anchor = null;
     lineTool.startCell = null;
@@ -472,7 +825,7 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     onPointerDown,
     onPointerUp,
     dispose: () => {
-      cancelLineTool();
+      cancelShapeTool();
       unsubscribe();
       hoverMarker.geometry.dispose();
       hoverMarker.material.dispose();
@@ -549,3 +902,143 @@ function isInsideBounds(position, gridHalf) {
     position.z <= gridHalf
   );
 }
+
+function getAxesForNormal(normal) {
+  if (Math.abs(normal.x) > 0.5) {
+    return { normalAxis: "x", axisA: "y", axisB: "z" };
+  }
+
+  if (Math.abs(normal.y) > 0.5) {
+    return { normalAxis: "y", axisA: "x", axisB: "z" };
+  }
+
+  return { normalAxis: "z", axisA: "x", axisB: "y" };
+}
+
+function getAxisValue(point, axis) {
+  if (axis === "x") {
+    return point.x;
+  }
+
+  if (axis === "y") {
+    return point.y;
+  }
+
+  return point.z;
+}
+
+function setAxisValue(point, axis, value) {
+  if (axis === "x") {
+    point.x = value;
+    return;
+  }
+
+  if (axis === "y") {
+    point.y = value;
+    return;
+  }
+
+  point.z = value;
+}
+
+function getOffsetRange(width) {
+  const clamped = clampInteger(
+    width,
+    TOOL_LIMITS.lineWidth.min,
+    TOOL_LIMITS.lineWidth.max,
+  );
+  return [-Math.floor((clamped - 1) / 2), Math.ceil((clamped - 1) / 2)];
+}
+
+function getPlanarBounds(start, deltaA, deltaB, axes, settings) {
+  const startA = getAxisValue(start, axes.axisA);
+  const startB = getAxisValue(start, axes.axisB);
+
+  if (settings.shapeOriginCenter) {
+    const halfA = settings.shapeLockAspect
+      ? Math.max(Math.abs(deltaA), Math.abs(deltaB))
+      : Math.abs(deltaA);
+    const halfB = settings.shapeLockAspect
+      ? Math.max(Math.abs(deltaA), Math.abs(deltaB))
+      : Math.abs(deltaB);
+    return {
+      minA: startA - halfA,
+      maxA: startA + halfA,
+      minB: startB - halfB,
+      maxB: startB + halfB,
+    };
+  }
+
+  const endA = settings.shapeLockAspect
+    ? startA +
+      signWithFallback(deltaA) * Math.max(Math.abs(deltaA), Math.abs(deltaB))
+    : startA + deltaA;
+  const endB = settings.shapeLockAspect
+    ? startB +
+      signWithFallback(deltaB) * Math.max(Math.abs(deltaA), Math.abs(deltaB))
+    : startB + deltaB;
+
+  const [minA, maxA] = sortedRange(startA, endA);
+  const [minB, maxB] = sortedRange(startB, endB);
+  return { minA, maxA, minB, maxB };
+}
+
+function getEllipseSpec(startIndex, deltaA, deltaB, axes, settings) {
+  const startA = getAxisValue(startIndex, axes.axisA);
+  const startB = getAxisValue(startIndex, axes.axisB);
+
+  if (settings.shapeOriginCenter) {
+    const radiusA = settings.shapeLockAspect
+      ? Math.max(Math.abs(deltaA), Math.abs(deltaB))
+      : Math.abs(deltaA);
+    const radiusB = settings.shapeLockAspect
+      ? Math.max(Math.abs(deltaA), Math.abs(deltaB))
+      : Math.abs(deltaB);
+    return {
+      centerA: startA,
+      centerB: startB,
+      radiusA,
+      radiusB,
+    };
+  }
+
+  const endA = settings.shapeLockAspect
+    ? startA +
+      signWithFallback(deltaA) * Math.max(Math.abs(deltaA), Math.abs(deltaB))
+    : startA + deltaA;
+  const endB = settings.shapeLockAspect
+    ? startB +
+      signWithFallback(deltaB) * Math.max(Math.abs(deltaA), Math.abs(deltaB))
+    : startB + deltaB;
+
+  return {
+    centerA: (startA + endA) / 2,
+    centerB: (startB + endB) / 2,
+    radiusA: Math.abs(endA - startA) / 2,
+    radiusB: Math.abs(endB - startB) / 2,
+  };
+}
+
+function ellipseDistance(a, b, centerA, centerB, radiusA, radiusB) {
+  const safeA = Math.max(radiusA, 0.001);
+  const safeB = Math.max(radiusB, 0.001);
+  return (
+    ((a - centerA) * (a - centerA)) / (safeA * safeA) +
+    ((b - centerB) * (b - centerB)) / (safeB * safeB)
+  );
+}
+
+function depthBoundsFromStart(normalStart, depth, stepNormal) {
+  if (stepNormal >= 0) {
+    return {
+      minN: normalStart,
+      maxN: normalStart + depth - 1,
+    };
+  }
+
+  return {
+    minN: normalStart - depth + 1,
+    maxN: normalStart,
+  };
+}
+

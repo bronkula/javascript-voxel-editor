@@ -1,3 +1,6 @@
+import { clampInteger } from "../utils/number.js";
+import { TOOL_DEFAULTS, TOOL_LIMITS } from "../tools/toolConfig.js";
+
 const listeners = new Set();
 
 const initialLayer = {
@@ -7,10 +10,15 @@ const initialLayer = {
 };
 
 const state = {
-  activeTool: "draw",
+  activeTool: TOOL_DEFAULTS.activeTool,
   activeLayerId: initialLayer.id,
   activeSwatch: "#8f4b43",
   transformMode: "rotate",
+  drawSize: TOOL_DEFAULTS.drawSize,
+  lineWidth: TOOL_DEFAULTS.lineWidth,
+  shapeFilled: TOOL_DEFAULTS.shapeFilled,
+  shapeLockAspect: TOOL_DEFAULTS.shapeLockAspect,
+  shapeOriginCenter: TOOL_DEFAULTS.shapeOriginCenter,
   planeLock: "auto",
   layers: [initialLayer],
   layerColorCounts: {
@@ -31,6 +39,34 @@ export function updateState(patch) {
 
   if (patch.activeLayer != null) {
     delete patch.activeLayer;
+  }
+
+  if (patch.drawSize != null) {
+    patch.drawSize = clampInteger(
+      patch.drawSize,
+      TOOL_LIMITS.drawSize.min,
+      TOOL_LIMITS.drawSize.max,
+    );
+  }
+
+  if (patch.lineWidth != null) {
+    patch.lineWidth = clampInteger(
+      patch.lineWidth,
+      TOOL_LIMITS.lineWidth.min,
+      TOOL_LIMITS.lineWidth.max,
+    );
+  }
+
+  if (patch.shapeFilled != null) {
+    patch.shapeFilled = Boolean(patch.shapeFilled);
+  }
+
+  if (patch.shapeLockAspect != null) {
+    patch.shapeLockAspect = Boolean(patch.shapeLockAspect);
+  }
+
+  if (patch.shapeOriginCenter != null) {
+    patch.shapeOriginCenter = Boolean(patch.shapeOriginCenter);
   }
 
   Object.assign(state, patch);
@@ -55,7 +91,10 @@ export function addLayer() {
   const layerId = `layer-${state.layerIdCounter}`;
   state.layerIdCounter += 1;
   const layerName = nextLayerName(state.layers);
-  state.layers = [...state.layers, { id: layerId, name: layerName, visible: true }];
+  state.layers = [
+    ...state.layers,
+    { id: layerId, name: layerName, visible: true },
+  ];
   state.layerColorCounts = {
     ...state.layerColorCounts,
     [layerId]: {},

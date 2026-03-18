@@ -1,12 +1,22 @@
 import { getState, updateState } from "../state/editorState.js";
+import { TOOL_DEFINITIONS } from "../tools/toolConfig.js";
+import { createSvgIcon } from "../utils/dom.js";
 
-const tools = [
-  { id: "draw", label: "Draw", icon: drawIcon },
-  { id: "erase", label: "Erase", icon: eraseIcon },
-  { id: "line", label: "Line", icon: lineIcon },
-  { id: "fill", label: "Fill", icon: fillIcon },
-  { id: "box", label: "Box", icon: boxIcon },
-];
+const iconsByToolId = {
+  draw: drawIcon,
+  erase: eraseIcon,
+  line: lineIcon,
+  square: squareIcon,
+  circle: circleIcon,
+  fill: fillIcon,
+  cube: cubeIcon,
+  sphere: sphereIcon,
+};
+
+const tools = TOOL_DEFINITIONS.map((tool) => ({
+  ...tool,
+  icon: iconsByToolId[tool.id],
+})).filter((tool) => typeof tool.icon === "function");
 
 export function createLeftSidebar() {
   const sidebar = document.createElement("aside");
@@ -49,11 +59,7 @@ function syncToolSelection(toolList) {
 }
 
 function iconBase() {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 16 16");
-  svg.setAttribute("aria-hidden", "true");
-  svg.classList.add("tool-icon");
-  return svg;
+  return createSvgIcon("tool-icon");
 }
 
 function drawIcon() {
@@ -89,6 +95,27 @@ function lineIcon() {
   return svg;
 }
 
+function squareIcon() {
+  const svg = iconBase();
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", "M2.5 2.5h11v11h-11v-11zm2 2v7h7v-7h-7z");
+  path.setAttribute("fill", "currentColor");
+  svg.appendChild(path);
+  return svg;
+}
+
+function circleIcon() {
+  const svg = iconBase();
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute(
+    "d",
+    "M8 2.1a5.9 5.9 0 1 1 0 11.8A5.9 5.9 0 0 1 8 2.1zm0 2A3.9 3.9 0 1 0 8 12a3.9 3.9 0 0 0 0-7.8z",
+  );
+  path.setAttribute("fill", "currentColor");
+  svg.appendChild(path);
+  return svg;
+}
+
 function fillIcon() {
   const svg = iconBase();
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -101,12 +128,24 @@ function fillIcon() {
   return svg;
 }
 
-function boxIcon() {
+function cubeIcon() {
   const svg = iconBase();
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
   path.setAttribute(
     "d",
     "M2.5 4.2 8 1l5.5 3.2v7.6L8 15l-5.5-3.2V4.2zm1.5.9v5.8L8 13.2l4-2.3V5.1L8 2.8 4 5.1z",
+  );
+  path.setAttribute("fill", "currentColor");
+  svg.appendChild(path);
+  return svg;
+}
+
+function sphereIcon() {
+  const svg = iconBase();
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute(
+    "d",
+    "M8 1.8a6.2 6.2 0 1 1 0 12.4 6.2 6.2 0 0 1 0-12.4zm0 2A4.2 4.2 0 1 0 8 12a4.2 4.2 0 0 0 0-8.2zm0 0c1.5 1.1 2.3 2.6 2.3 4.1S9.5 10.9 8 12c-1.5-1.1-2.3-2.6-2.3-4.1S6.5 4.9 8 3.8z",
   );
   path.setAttribute("fill", "currentColor");
   svg.appendChild(path);

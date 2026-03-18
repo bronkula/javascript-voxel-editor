@@ -310,6 +310,58 @@ body {
   text-transform: capitalize;
 }
 
+.properties-controls {
+  margin-top: 10px;
+  display: grid;
+  gap: 9px;
+}
+
+.property-control,
+.property-toggle {
+  display: grid;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 0.85rem;
+}
+
+.property-toggle {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
+.property-control-input-wrap {
+  display: grid;
+  grid-template-columns: 1fr 54px;
+  gap: 8px;
+  align-items: center;
+}
+
+.property-number {
+  width: 100%;
+  border: 1px solid #3a4458;
+  background: #111722;
+  color: var(--ink);
+  border-radius: 7px;
+  font: inherit;
+  padding: 4px 6px;
+}
+
+.property-control input[type="range"] {
+  width: 100%;
+}
+
+.property-toggle input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+.properties-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
 .palette-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
