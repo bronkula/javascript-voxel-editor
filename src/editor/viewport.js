@@ -1,0 +1,90 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { createViewCubeGizmo } from "./viewCubeGizmo.js";
+import { createViewportOverlayControls } from "../ui/viewportOverlayControls.js";
+
+export function createViewport(container) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(container.clientWidth, container.clientHeight);
+  renderer.setClearColor(0x15191f);
+  container.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+
+  const camera = new THREE.PerspectiveCamera(
+    50,
+    container.clientWidth / container.clientHeight,
+    0.1,
+    500,
+  );
+  camera.position.set(18, 14, 18);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.target.set(0, 0, 0);
+
+  const ambient = new THREE.AmbientLight(0xffffff, 0.72);
+  const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+  sun.position.set(14, 20, 8);
+  scene.add(ambient, sun);
+
+  const grid = new THREE.GridHelper(80, 80, 0x2c3e50, 0x2a2f38);
+  scene.add(grid);
+
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(80, 80),
+    new THREE.MeshStandardMaterial({
+      color: 0x181d25,
+      roughness: 0.95,
+      metalness: 0.05,
+    }),
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.02;
+  scene.add(ground);
+
+  const axis = new THREE.AxesHelper(2.5);
+  axis.position.set(-39, 0.02, -39);
+  scene.add(axis);
+
+  const viewCube = createViewCubeGizmo({ camera, controls, size: 108 });
+  const overlay = document.createElement("div");
+  overlay.className = "viewport-overlay";
+  overlay.appendChild(viewCube.element);
+  overlay.appendChild(createViewportOverlayControls());
+  container.appendChild(overlay);
+
+  const onResize = () => {
+    const width = container.clientWidth;
+    const height = container.clientHeight;
+    if (!width || !height) {
+      return;
+    }
+
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    renderer.setSize(width, height);
+  };
+
+  const resizeObserver = new ResizeObserver(onResize);
+  resizeObserver.observe(container);
+
+  const animate = () => {
+    controls.update();
+    renderer.render(scene, camera);
+    viewCube.render();
+    requestAnimationFrame(animate);
+  };
+
+  animate();
+
+  return {
+    dispose: () => {
+      resizeObserver.disconnect();
+      controls.dispose();
+      viewCube.dispose();
+      renderer.dispose();
+    },
+  };
+}
