@@ -11,7 +11,7 @@ export function createViewCubeGizmo({
   cubeCamera.position.set(0, 0, 3.45);
 
   const faceTextures = [];
-  const cubeMaterials = [
+  const faceEntries = [
     createFaceMaterial(0xc73e1d, "Right", faceTextures),
     createFaceMaterial(0x588157, "Left", faceTextures),
     createFaceMaterial(0x3a86ff, "Top", faceTextures),
@@ -19,6 +19,7 @@ export function createViewCubeGizmo({
     createFaceMaterial(0x8338ec, "Front", faceTextures),
     createFaceMaterial(0x2ec4b6, "Back", faceTextures),
   ];
+  const cubeMaterials = faceEntries.map((entry) => entry.material);
 
   const cube = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), cubeMaterials);
   cubeScene.add(cube);
@@ -53,6 +54,7 @@ export function createViewCubeGizmo({
     lastY: 0,
     normalWorld: null,
   };
+  let hoveredFaceIndex = null;
 
   element.addEventListener("pointerdown", (event) => {
     const hit = raycastCubeFace(event, element, pointer, raycaster, cubeCamera, cube);
@@ -71,10 +73,20 @@ export function createViewCubeGizmo({
     drag.startY = event.clientY;
     drag.lastX = event.clientX;
     drag.lastY = event.clientY;
+    setHoveredFace(hit.face.materialIndex);
   });
 
   element.addEventListener("pointermove", (event) => {
     if (!drag.isDown) {
+      const hit = raycastCubeFace(
+        event,
+        element,
+        pointer,
+        raycaster,
+        cubeCamera,
+        cube,
+      );
+      setHoveredFace(hit?.face?.materialIndex ?? null);
       return;
     }
 
@@ -131,6 +143,23 @@ export function createViewCubeGizmo({
 
   element.addEventListener("pointerup", releasePointer);
   element.addEventListener("pointercancel", releasePointer);
+  element.addEventListener("pointerleave", () => setHoveredFace(null));
+
+  function setHoveredFace(nextIndex) {
+    if (hoveredFaceIndex === nextIndex) {
+      return;
+    }
+
+    if (hoveredFaceIndex !== null && faceEntries[hoveredFaceIndex]) {
+      faceEntries[hoveredFaceIndex].setHovered(false);
+    }
+
+    hoveredFaceIndex = nextIndex;
+
+    if (hoveredFaceIndex !== null && faceEntries[hoveredFaceIndex]) {
+      faceEntries[hoveredFaceIndex].setHovered(true);
+    }
+  }
 
   function syncFromMainCamera() {
     syncInteractionVisuals();
@@ -150,10 +179,8 @@ export function createViewCubeGizmo({
     render: syncFromMainCamera,
     dispose: () => {
       cube.geometry.dispose();
-      cube.material.forEach((material) => material.dispose());
-      for (const texture of faceTextures) {
-        texture.dispose();
-      }
+      faceEntries.forEach((entry) => entry.dispose());
+      faceTextures.forEach((texture) => texture.dispose());
       edges.geometry.dispose();
       edges.material.dispose();
       cubeRenderer.dispose();
@@ -226,19 +253,46 @@ function nudgeZoom(camera, controls, factor) {
 }
 
 function createFaceMaterial(baseColor, label, textureBucket) {
+  const normalTexture = createFaceTexture(baseColor, label, false);
+  const hoverTexture = createFaceTexture(baseColor, label, true);
+
+  textureBucket.push(normalTexture, hoverTexture);
+
+  const material = new THREE.MeshBasicMaterial({
+    map: normalTexture,
+    toneMapped: false,
+  });
+
+  return {
+    material,
+    setHovered: (isHovered) => {
+      material.map = isHovered ? hoverTexture : normalTexture;
+      material.needsUpdate = true;
+    },
+    dispose: () => material.dispose(),
+  };
+}
+
+function createFaceTexture(baseColor, label, isHovered) {
   const canvas = document.createElement("canvas");
   canvas.width = 256;
   canvas.height = 256;
 
   const context = canvas.getContext("2d");
-  context.fillStyle = `#${baseColor.toString(16).padStart(6, "0")}`;
+  context.fillStyle = isHovered
+    ? shadeHex(baseColor, 0.2)
+    : `#${baseColor.toString(16).padStart(6, "0")}`;
   context.fillRect(0, 0, canvas.width, canvas.height);
 
-  context.fillStyle = "rgba(16, 19, 26, 0.25)";
+  context.fillStyle = isHovered
+    ? "rgba(255, 255, 255, 0.14)"
+    : "rgba(16, 19, 26, 0.25)";
   context.fillRect(18, 18, canvas.width - 36, canvas.height - 36);
 
-  context.strokeStyle = "rgba(255, 255, 255, 0.52)";
-  context.lineWidth = 6;
+  context.strokeStyle = isHovered
+    ? "rgba(255, 255, 255, 0.9)"
+    : "rgba(255, 255, 255, 0.52)";
+  context.lineWidth = isHovered ? 8 : 6;
   context.strokeRect(21, 21, canvas.width - 42, canvas.height - 42);
 
   context.fillStyle = "#f6f8fc";
@@ -251,12 +305,15 @@ function createFaceMaterial(baseColor, label, textureBucket) {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
   texture.needsUpdate = true;
+  return texture;
+}
 
-  textureBucket.push(texture);
-  return new THREE.MeshBasicMaterial({
-    map: texture,
-    toneMapped: false,
-  });
+function shadeHex(colorInt, amount) {
+  const color = new THREE.Color(colorInt);
+  color.r = THREE.MathUtils.clamp(color.r + amount, 0, 1);
+  color.g = THREE.MathUtils.clamp(color.g + amount, 0, 1);
+  color.b = THREE.MathUtils.clamp(color.b + amount, 0, 1);
+  return `#${color.getHexString()}`;
 }
 
 function animateMainCamera(direction, camera, controls) {
