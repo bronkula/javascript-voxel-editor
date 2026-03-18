@@ -51,7 +51,7 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
 
   const layerGroups = new Map();
   const voxelByKey = new Map();
-  const materialByColor = new Map();
+  const materialByLayerColor = new Map();
 
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
@@ -413,16 +413,17 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     const layerMeta = getState().layers.find(
       (layer) => layer.id === activeLayerId,
     );
-    layerGroup.visible = layerMeta ? layerMeta.visible : true;
+    applyLayerVisibilityToGroup(layerGroup, layerMeta);
 
-    let material = materialByColor.get(activeSwatch);
+    const materialKey = `${activeLayerId}:${activeSwatch}`;
+    let material = materialByLayerColor.get(materialKey);
     if (!material) {
       material = new THREE.MeshStandardMaterial({
         color: new THREE.Color(activeSwatch),
         roughness: 0.84,
         metalness: 0.05,
       });
-      materialByColor.set(activeSwatch, material);
+      materialByLayerColor.set(materialKey, material);
     }
 
     const voxel = new THREE.Mesh(voxelGeometry, material);
@@ -992,7 +993,7 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     for (const layer of state.layers) {
       const group = layerGroups.get(layer.id);
       if (group) {
-        group.visible = layer.visible;
+        applyLayerVisibilityToGroup(group, layer);
       }
     }
   }
@@ -1009,9 +1010,50 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
       hoverMarker.material.dispose();
       voxelGeometry.dispose();
       linePreviewMaterial.dispose();
-      materialByColor.forEach((material) => material.dispose());
+      materialByLayerColor.forEach((material) => material.dispose());
     },
   };
+}
+
+function applyLayerVisibilityToGroup(group, layer) {
+  const visibility = getLayerVisibility(layer);
+  const opacity = layerOpacity(visibility);
+
+  group.visible = visibility !== "hidden";
+  for (const child of group.children) {
+    if (!child.material) {
+      continue;
+    }
+
+    child.material.transparent = opacity < 1;
+    child.material.opacity = opacity;
+    child.material.depthWrite = opacity >= 1;
+    child.material.needsUpdate = true;
+  }
+}
+
+function getLayerVisibility(layer) {
+  if (!layer) {
+    return "visible";
+  }
+
+  if (
+    layer.visibility === "visible" ||
+    layer.visibility === "ghost" ||
+    layer.visibility === "hidden"
+  ) {
+    return layer.visibility;
+  }
+
+  return layer.visible === false ? "hidden" : "visible";
+}
+
+function layerOpacity(visibility) {
+  if (visibility === "ghost") {
+    return 0.5;
+  }
+
+  return 1;
 }
 
 function planeLockToNormal(planeLock) {

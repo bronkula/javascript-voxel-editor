@@ -10,6 +10,7 @@ const listeners = new Set();
 const initialLayer = {
   id: "layer-1",
   name: "Layer 1",
+  visibility: "visible",
   visible: true,
 };
 
@@ -119,7 +120,7 @@ export function addLayer() {
   const layerName = nextLayerName(state.layers);
   state.layers = [
     ...state.layers,
-    { id: layerId, name: layerName, visible: true },
+    { id: layerId, name: layerName, visibility: "visible", visible: true },
   ];
   state.layerColorCounts = {
     ...state.layerColorCounts,
@@ -154,9 +155,27 @@ export function removeLayer(layerId) {
 }
 
 export function toggleLayerVisibility(layerId) {
-  state.layers = state.layers.map((layer) =>
-    layer.id === layerId ? { ...layer, visible: !layer.visible } : layer,
-  );
+  state.layers = state.layers.map((layer) => {
+    if (layer.id !== layerId) {
+      return layer;
+    }
+
+    const currentVisibility =
+      layer.visibility === "visible" ||
+      layer.visibility === "ghost" ||
+      layer.visibility === "hidden"
+        ? layer.visibility
+        : layer.visible === false
+          ? "hidden"
+          : "visible";
+
+    const nextVisibility = nextLayerVisibility(currentVisibility);
+    return {
+      ...layer,
+      visibility: nextVisibility,
+      visible: nextVisibility !== "hidden",
+    };
+  });
   emit();
 }
 
@@ -217,6 +236,18 @@ function nextLayerName(layers) {
 
 function emit() {
   listeners.forEach((listener) => listener(state));
+}
+
+function nextLayerVisibility(visibility) {
+  if (visibility === "visible") {
+    return "ghost";
+  }
+
+  if (visibility === "ghost") {
+    return "hidden";
+  }
+
+  return "visible";
 }
 
 function sanitizeToolSettings(toolSettings) {

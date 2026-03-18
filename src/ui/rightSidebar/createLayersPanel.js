@@ -81,12 +81,11 @@ function createLayerRow({
   const toggle = document.createElement("button");
   toggle.type = "button";
   toggle.className = "layer-mini-button layer-visibility-button";
-  toggle.title = layer.visible ? "Hide Layer" : "Show Layer";
-  toggle.setAttribute(
-    "aria-label",
-    layer.visible ? "Hide Layer" : "Show Layer",
-  );
-  toggle.appendChild(createVisibilityIcon(layer.visible));
+  const visibility = getLayerVisibility(layer);
+  const label = visibilityLabel(visibility);
+  toggle.title = `${label} (click to cycle)`;
+  toggle.setAttribute("aria-label", `${label} (click to cycle)`);
+  toggle.appendChild(createVisibilityIcon(visibility));
   toggle.addEventListener("click", () => toggleLayerVisibility(layer.id));
 
   const remove = document.createElement("button");
@@ -108,14 +107,27 @@ function createLayerRow({
   return row;
 }
 
-function createVisibilityIcon(isVisible) {
+function createVisibilityIcon(visibility) {
   const svg = createSvgIcon("layer-visibility-icon", "0 0 24 24");
 
-  if (isVisible) {
+  if (visibility === "visible") {
     appendSvgPath(
       svg,
       "M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12zm10 3.5A3.5 3.5 0 1 0 12 8a3.5 3.5 0 0 0 0 7.5z",
     );
+  } else if (visibility === "ghost") {
+    appendSvgPath(
+      svg,
+      "M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12zm10 3.5A3.5 3.5 0 1 0 12 8a3.5 3.5 0 0 0 0 7.5z",
+      { "fill-opacity": "0.45" },
+    );
+    appendSvgPath(svg, "M3 19 19 3", {
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": "2",
+      "stroke-linecap": "round",
+      "stroke-opacity": "0.7",
+    });
   } else {
     appendSvgPath(
       svg,
@@ -124,6 +136,26 @@ function createVisibilityIcon(isVisible) {
   }
 
   return svg;
+}
+
+function getLayerVisibility(layer) {
+  if (layer.visibility === "visible" || layer.visibility === "ghost" || layer.visibility === "hidden") {
+    return layer.visibility;
+  }
+
+  return layer.visible === false ? "hidden" : "visible";
+}
+
+function visibilityLabel(visibility) {
+  if (visibility === "visible") {
+    return "Layer Visible";
+  }
+
+  if (visibility === "ghost") {
+    return "Layer 50% Opacity";
+  }
+
+  return "Layer Hidden";
 }
 
 function createLayerPalette(colorCounts) {

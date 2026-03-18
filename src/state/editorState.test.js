@@ -45,11 +45,32 @@ describe("editorState", () => {
 
   test("toggleLayerVisibility and removeLayer operate by layer id", () => {
     const first = getState().layers[0];
-    const beforeVisible = first.visible;
+    const beforeVisibility =
+      first.visibility ?? (first.visible ? "visible" : "hidden");
+    const next = (value) => {
+      if (value === "visible") {
+        return "ghost";
+      }
+      if (value === "ghost") {
+        return "hidden";
+      }
+      return "visible";
+    };
 
     toggleLayerVisibility(first.id);
-    const toggled = getState().layers.find((layer) => layer.id === first.id);
-    expect(toggled.visible).toBe(!beforeVisible);
+    const step1 = getState().layers.find((layer) => layer.id === first.id);
+    expect(step1.visibility).toBe(next(beforeVisibility));
+    expect(step1.visible).toBe(step1.visibility !== "hidden");
+
+    toggleLayerVisibility(first.id);
+    const step2 = getState().layers.find((layer) => layer.id === first.id);
+    expect(step2.visibility).toBe(next(step1.visibility));
+    expect(step2.visible).toBe(step2.visibility !== "hidden");
+
+    toggleLayerVisibility(first.id);
+    const step3 = getState().layers.find((layer) => layer.id === first.id);
+    expect(step3.visibility).toBe(next(step2.visibility));
+    expect(step3.visible).toBe(step3.visibility !== "hidden");
 
     const id = addLayer();
     setActiveLayer(id);
