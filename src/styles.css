@@ -227,24 +227,41 @@ body {
 }
 
 .layer-palette-summary {
-  height: 10px;
   display: flex;
-  gap: 1px;
-  border: 1px solid #384155;
-  border-radius: 5px;
-  overflow: hidden;
-  background: #0f141c;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.layer-palette-item {
+  position: relative;
+  width: 14px;
+  height: 14px;
 }
 
 .layer-palette-chip {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
   background: var(--chip-color);
-  min-width: 2px;
 }
 
-.layer-empty-text {
-  color: var(--muted);
-  font-size: 0.72rem;
-  padding: 1px 6px;
+.layer-palette-count {
+  position: absolute;
+  right: -7px;
+  top: -7px;
+  min-width: 12px;
+  height: 12px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: #e7ebf5;
+  color: #121722;
+  border: 1px solid #121722;
+  font-size: 0.58rem;
+  line-height: 10px;
+  font-weight: 700;
+  text-align: center;
 }
 
 .panel-card {

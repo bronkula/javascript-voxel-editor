@@ -96,7 +96,10 @@ function createLayerRow({
 
   const palette = createLayerPalette(state.layerColorCounts[layer.id] ?? {});
 
-  row.append(top, palette);
+  row.appendChild(top);
+  if (palette) {
+    row.appendChild(palette);
+  }
   return row;
 }
 
@@ -128,29 +131,29 @@ function createVisibilityIcon(isVisible) {
 }
 
 function createLayerPalette(colorCounts) {
-  const total = Object.values(colorCounts).reduce((sum, count) => sum + count, 0);
+  const entries = Object.entries(colorCounts).filter(([, count]) => count > 0);
+  if (entries.length === 0) {
+    return null;
+  }
+
   const palette = document.createElement("div");
   palette.className = "layer-palette-summary";
 
-  if (total === 0) {
-    const empty = document.createElement("span");
-    empty.className = "layer-empty-text";
-    empty.textContent = "No voxels";
-    palette.appendChild(empty);
-    return palette;
-  }
-
-  for (const [color, count] of Object.entries(colorCounts)) {
-    if (count <= 0) {
-      continue;
-    }
+  for (const [color, count] of entries) {
+    const item = document.createElement("div");
+    item.className = "layer-palette-item";
+    item.title = `${color}: ${count}`;
 
     const chip = document.createElement("span");
     chip.className = "layer-palette-chip";
     chip.style.setProperty("--chip-color", color);
-    chip.style.flexGrow = Math.max(1, count);
-    chip.title = `${color}: ${count}`;
-    palette.appendChild(chip);
+
+    const countBadge = document.createElement("span");
+    countBadge.className = "layer-palette-count";
+    countBadge.textContent = String(count);
+
+    item.append(chip, countBadge);
+    palette.appendChild(item);
   }
 
   return palette;
