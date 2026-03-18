@@ -1131,7 +1131,7 @@ export function createVoxelWorld({
       .copy(anchor)
       .add(planeAxes.axisA.clone().multiplyScalar(-0.5))
       .add(planeAxes.axisB.clone().multiplyScalar(-0.5))
-      .add(normal.clone().multiplyScalar(0.52 * backDirection));
+      .add(normal.clone().multiplyScalar(0.02 * backDirection));
     setBaseGridVisible(false);
   }
 
