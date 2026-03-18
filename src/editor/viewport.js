@@ -26,6 +26,9 @@ export function createViewport(container) {
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.target.copy(homeTarget);
+  controls.enableRotate = false;
+  controls.enablePan = false;
+  controls.enableZoom = false;
 
   const ambient = new THREE.AmbientLight(0xffffff, 0.72);
   const sun = new THREE.DirectionalLight(0xffffff, 0.9);
