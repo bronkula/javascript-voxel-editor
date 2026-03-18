@@ -1,6 +1,11 @@
 import * as THREE from "three";
 
-export function createViewCubeGizmo({ camera, controls, size = 108 }) {
+export function createViewCubeGizmo({
+  camera,
+  controls,
+  size = 108,
+  getMode = () => "rotate",
+}) {
   const cubeScene = new THREE.Scene();
   const cubeCamera = new THREE.PerspectiveCamera(36, 1, 0.1, 10);
   cubeCamera.position.set(0, 0, 3.45);
@@ -39,22 +44,91 @@ export function createViewCubeGizmo({ camera, controls, size = 108 }) {
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
 
+  const drag = {
+    isDown: false,
+    isDragging: false,
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    lastY: 0,
+    normalWorld: null,
+  };
+
   element.addEventListener("pointerdown", (event) => {
-    const rect = element.getBoundingClientRect();
-    pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-    pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-
-    raycaster.setFromCamera(pointer, cubeCamera);
-    const hit = raycaster.intersectObject(cube, false)[0];
-
+    const hit = raycastCubeFace(event, element, pointer, raycaster, cubeCamera, cube);
     if (!hit) {
       return;
     }
 
+    event.preventDefault();
+    element.setPointerCapture(event.pointerId);
+
     const normal = hit.face.normal.clone();
-    const normalWorld = normal.transformDirection(cube.matrixWorld).normalize();
-    animateMainCamera(normalWorld, camera, controls);
+    drag.normalWorld = normal.transformDirection(cube.matrixWorld).normalize();
+    drag.isDown = true;
+    drag.isDragging = false;
+    drag.startX = event.clientX;
+    drag.startY = event.clientY;
+    drag.lastX = event.clientX;
+    drag.lastY = event.clientY;
   });
+
+  element.addEventListener("pointermove", (event) => {
+    if (!drag.isDown) {
+      return;
+    }
+
+    const dx = event.clientX - drag.lastX;
+    const dy = event.clientY - drag.lastY;
+    const totalX = event.clientX - drag.startX;
+    const totalY = event.clientY - drag.startY;
+
+    if (!drag.isDragging && Math.hypot(totalX, totalY) > 3) {
+      drag.isDragging = true;
+    }
+
+    if (drag.isDragging) {
+      const mode = getMode();
+      if (mode === "rotate") {
+        rotateByDrag(dx, dy, controls);
+      } else if (mode === "translate") {
+        translateByDrag(dx, dy, camera, controls);
+      } else if (mode === "scale") {
+        zoomByDrag(dy, camera, controls);
+      }
+    }
+
+    drag.lastX = event.clientX;
+    drag.lastY = event.clientY;
+  });
+
+  const releasePointer = (event) => {
+    if (!drag.isDown) {
+      return;
+    }
+
+    if (element.hasPointerCapture(event.pointerId)) {
+      element.releasePointerCapture(event.pointerId);
+    }
+
+    if (!drag.isDragging && drag.normalWorld) {
+      const mode = getMode();
+      if (mode === "rotate") {
+        animateMainCamera(drag.normalWorld.clone(), camera, controls);
+      } else if (mode === "translate") {
+        nudgeTranslation(drag.normalWorld.clone(), camera, controls);
+      } else if (mode === "scale") {
+        nudgeZoom(camera, controls, 0.88);
+      }
+    }
+
+    drag.isDown = false;
+    drag.isDragging = false;
+    drag.normalWorld = null;
+  };
+
+  element.addEventListener("pointerup", releasePointer);
+  element.addEventListener("pointercancel", releasePointer);
 
   function syncFromMainCamera() {
     cube.quaternion.copy(camera.quaternion).invert();
@@ -75,6 +149,70 @@ export function createViewCubeGizmo({ camera, controls, size = 108 }) {
       cubeRenderer.dispose();
     },
   };
+}
+
+function raycastCubeFace(event, element, pointer, raycaster, cubeCamera, cube) {
+  const rect = element.getBoundingClientRect();
+  pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+  pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+  raycaster.setFromCamera(pointer, cubeCamera);
+  return raycaster.intersectObject(cube, false)[0] ?? null;
+}
+
+function rotateByDrag(dx, dy, controls) {
+  controls.rotateLeft(dx * 0.01);
+  controls.rotateUp(dy * 0.01);
+  controls.update();
+}
+
+function translateByDrag(dx, dy, camera, controls) {
+  const distance = camera.position.distanceTo(controls.target);
+  const speed = Math.max(0.004, distance * 0.00045);
+
+  const right = new THREE.Vector3();
+  const up = new THREE.Vector3();
+  const forward = new THREE.Vector3();
+
+  camera.getWorldDirection(forward);
+  right.crossVectors(forward, camera.up).normalize();
+  up.copy(camera.up).normalize();
+
+  const delta = right.multiplyScalar(-dx * speed).add(up.multiplyScalar(dy * speed));
+  camera.position.add(delta);
+  controls.target.add(delta);
+  controls.update();
+}
+
+function zoomByDrag(dy, camera, controls) {
+  const factor = Math.exp(dy * 0.01);
+  const offset = camera.position.clone().sub(controls.target);
+  const nextLength = THREE.MathUtils.clamp(offset.length() * factor, 3, 170);
+  offset.setLength(nextLength);
+  camera.position.copy(controls.target).add(offset);
+  controls.update();
+}
+
+function nudgeTranslation(normalWorld, camera, controls) {
+  const distance = camera.position.distanceTo(controls.target);
+  const step = Math.max(0.2, distance * 0.045);
+  const delta = normalWorld.multiplyScalar(step);
+
+  animateCameraAndTarget(
+    camera,
+    controls,
+    camera.position.clone().add(delta),
+    controls.target.clone().add(delta),
+    220,
+  );
+}
+
+function nudgeZoom(camera, controls, factor) {
+  const offset = camera.position.clone().sub(controls.target);
+  const nextLength = THREE.MathUtils.clamp(offset.length() * factor, 3, 170);
+  offset.setLength(nextLength);
+  const destination = controls.target.clone().add(offset);
+  animateCameraAndTarget(camera, controls, destination, controls.target.clone(), 220);
 }
 
 function createFaceMaterial(baseColor, label, textureBucket) {
@@ -117,7 +255,18 @@ function animateMainCamera(direction, camera, controls) {
   const radius = startPosition.distanceTo(target);
 
   const desiredPosition = target.clone().add(direction.multiplyScalar(radius));
-  const duration = 260;
+  animateCameraAndTarget(camera, controls, desiredPosition, target, 260);
+}
+
+function animateCameraAndTarget(
+  camera,
+  controls,
+  destination,
+  target,
+  duration = 260,
+) {
+  const startPosition = camera.position.clone();
+  const startTarget = controls.target.clone();
   const start = performance.now();
 
   const step = (now) => {
@@ -125,8 +274,8 @@ function animateMainCamera(direction, camera, controls) {
     const t = Math.min(1, elapsed / duration);
     const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
-    camera.position.lerpVectors(startPosition, desiredPosition, ease);
-    camera.lookAt(target);
+    camera.position.lerpVectors(startPosition, destination, ease);
+    controls.target.lerpVectors(startTarget, target, ease);
     controls.update();
 
     if (t < 1) {

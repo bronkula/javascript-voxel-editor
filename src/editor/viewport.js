@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { createViewCubeGizmo } from "./viewCubeGizmo.js";
 import { createViewportOverlayControls } from "../ui/viewportOverlayControls.js";
+import { getState } from "../state/editorState.js";
 
 export function createViewport(container) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -50,7 +51,12 @@ export function createViewport(container) {
   axis.position.set(-39, 0.02, -39);
   scene.add(axis);
 
-  const viewCube = createViewCubeGizmo({ camera, controls, size: 108 });
+  const viewCube = createViewCubeGizmo({
+    camera,
+    controls,
+    size: 108,
+    getMode: () => getState().transformMode,
+  });
   const overlay = document.createElement("div");
   overlay.className = "viewport-overlay";
   overlay.appendChild(viewCube.element);
