@@ -19,6 +19,7 @@ topbar.className = "topbar";
 topbar.innerHTML = `
   <div class="brand">Voxel Forge</div>
   <div class="topbar-actions">
+    <span class="autosave-status" data-role="autosave-status">Not saved yet</span>
     <button class="ghost-button" type="button" data-action="new">New</button>
     <button class="ghost-button" type="button" data-action="save">Save</button>
     <button class="ghost-button" type="button" data-action="export">Export</button>
@@ -66,10 +67,20 @@ app.appendChild(shell);
 const exportModal = createExportRequirementsModal({ getState });
 app.appendChild(exportModal.element);
 
+const autosaveStatus = topbar.querySelector('[data-role="autosave-status"]');
+setAutosaveStatus("Not saved yet");
+
 const exportButton = topbar.querySelector('[data-action="export"]');
 if (exportButton) {
   exportButton.addEventListener("click", () => {
     exportModal.open();
+  });
+}
+
+const saveButton = topbar.querySelector('[data-action="save"]');
+if (saveButton) {
+  saveButton.addEventListener("click", () => {
+    persistProject("Saved manually");
   });
 }
 
@@ -87,7 +98,7 @@ enableSidebarResizer({
 
 subscribe(() => {
   if (!isRestoringProject && viewportApi) {
-    saveProjectSnapshot(getState(), viewportApi.exportVoxelEntries());
+    persistProject("Autosaved");
   }
 
   window.dispatchEvent(new CustomEvent("editor-state-changed"));
@@ -100,6 +111,7 @@ function restoreProjectFromStorage() {
 
   const snapshot = loadProjectSnapshot();
   if (!snapshot) {
+    setAutosaveStatus("No saved project");
     return;
   }
 
@@ -110,6 +122,24 @@ function restoreProjectFromStorage() {
     layerColorCounts: viewportApi.getLayerColorCountsSnapshot(),
   });
   isRestoringProject = false;
+  setAutosaveStatus("Loaded saved project");
+}
+
+function persistProject(prefix) {
+  if (!viewportApi) {
+    return;
+  }
+
+  saveProjectSnapshot(getState(), viewportApi.exportVoxelEntries());
+  setAutosaveStatus(`${prefix} ${new Date().toLocaleTimeString()}`);
+}
+
+function setAutosaveStatus(text) {
+  if (!autosaveStatus) {
+    return;
+  }
+
+  autosaveStatus.textContent = text;
 }
 
 function enableSidebarResizer({
