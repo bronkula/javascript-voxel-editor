@@ -20,14 +20,42 @@ export function createViewCubeGizmo({
   cubeCamera.position.set(0, 0, 3.45);
 
   const faceTextures = [];
-  const faceEntries = [
-    createFaceMaterial(0xc73e1d, "Right", faceTextures),
-    createFaceMaterial(0x588157, "Left", faceTextures),
-    createFaceMaterial(0x3a86ff, "Top", faceTextures),
-    createFaceMaterial(0xffbe0b, "Bottom", faceTextures),
-    createFaceMaterial(0x8338ec, "Front", faceTextures),
-    createFaceMaterial(0x2ec4b6, "Back", faceTextures),
+  const faceDefinitions = [
+    {
+      color: 0xc73e1d,
+      label: "Right",
+      direction: new THREE.Vector3(1, 0, 0),
+    },
+    {
+      color: 0x588157,
+      label: "Left",
+      direction: new THREE.Vector3(-1, 0, 0),
+    },
+    {
+      color: 0x3a86ff,
+      label: "Top",
+      direction: new THREE.Vector3(0, 1, 0),
+    },
+    {
+      color: 0xffbe0b,
+      label: "Bottom",
+      direction: new THREE.Vector3(0, -1, 0),
+    },
+    {
+      color: 0x8338ec,
+      label: "Front",
+      direction: new THREE.Vector3(0, 0, 1),
+    },
+    {
+      color: 0x2ec4b6,
+      label: "Back",
+      direction: new THREE.Vector3(0, 0, -1),
+    },
   ];
+  const faceEntries = faceDefinitions.map(({ color, label, direction }) => ({
+    ...createFaceMaterial(color, label, faceTextures),
+    direction,
+  }));
   const cubeMaterials = faceEntries.map((entry) => entry.material);
 
   const cube = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), cubeMaterials);
@@ -61,6 +89,7 @@ export function createViewCubeGizmo({
     startY: 0,
     lastX: 0,
     lastY: 0,
+    faceIndex: null,
     normalWorld: null,
   };
   let hoveredFaceIndex = null;
@@ -76,6 +105,7 @@ export function createViewCubeGizmo({
 
     const normal = hit.face.normal.clone();
     drag.normalWorld = normal.transformDirection(cube.matrixWorld).normalize();
+    drag.faceIndex = hit.face.materialIndex;
     drag.isDown = true;
     drag.isDragging = false;
     drag.startX = event.clientX;
@@ -136,7 +166,15 @@ export function createViewCubeGizmo({
     if (!drag.isDragging && drag.normalWorld) {
       const mode = getMode();
       if (mode === "rotate") {
-        animateMainCamera(drag.normalWorld.clone(), camera, controls);
+        const faceDirection =
+          drag.faceIndex == null
+            ? null
+            : faceEntries[drag.faceIndex]?.direction?.clone() ?? null;
+        animateMainCamera(
+          (faceDirection ?? drag.normalWorld).clone(),
+          camera,
+          controls,
+        );
       } else if (mode === "translate") {
         nudgeTranslation(drag.normalWorld.clone(), camera, controls);
       } else if (mode === "scale") {
@@ -146,6 +184,7 @@ export function createViewCubeGizmo({
 
     drag.isDown = false;
     drag.isDragging = false;
+    drag.faceIndex = null;
     drag.normalWorld = null;
     syncInteractionVisuals();
   };
