@@ -126,14 +126,9 @@ function createLayerRow({
 }
 
 function createLayerMenu() {
-  const backdrop = document.createElement("div");
-  backdrop.className = "layer-menu-backdrop";
-  backdrop.hidden = true;
-  backdrop.style.position = "fixed";
-
   const menu = document.createElement("div");
   menu.className = "layer-menu-popover";
-  menu.hidden = true;
+  menu.setAttribute("popover", "auto");
   menu.style.position = "fixed";
 
   const clearButton = document.createElement("button");
@@ -156,48 +151,40 @@ function createLayerMenu() {
   let activeAnchor = null;
 
   const dismiss = () => {
-    if (activeAnchor) {
-      activeAnchor.classList.remove("is-open");
-      activeAnchor = null;
-    }
-    backdrop.hidden = true;
-    menu.hidden = true;
-    clearButton.onclick = null;
-    deleteButton.onclick = null;
-    lockButton.onclick = null;
-  };
-
-  const onWindowBlur = () => {
-    if (!menu.hidden) {
-      dismiss();
+    if (menu.matches(":popover-open")) {
+      menu.hidePopover();
     }
   };
 
   const onWindowResize = () => {
-    if (!menu.hidden) {
+    if (menu.matches(":popover-open")) {
       dismiss();
     }
   };
 
-  const onKeyDown = (event) => {
-    if (event.key === "Escape" && !menu.hidden) {
-      dismiss();
+  const onBeforeToggle = (event) => {
+    if (event.newState === "closed") {
+      if (activeAnchor) {
+        activeAnchor.classList.remove("is-open");
+        activeAnchor = null;
+      }
+      clearButton.onclick = null;
+      deleteButton.onclick = null;
+      lockButton.onclick = null;
     }
   };
 
-  backdrop.addEventListener("pointerdown", dismiss);
+  menu.addEventListener("beforetoggle", onBeforeToggle);
   window.addEventListener("resize", onWindowResize);
   window.addEventListener("scroll", onWindowResize, true);
-  window.addEventListener("keydown", onKeyDown);
-  window.addEventListener("blur", onWindowBlur);
 
   const open = ({ anchor, lockLabel, onClear, onDelete, onToggleLock }) => {
-    if (!menu.hidden && activeAnchor === anchor) {
+    if (menu.matches(":popover-open") && activeAnchor === anchor) {
       dismiss();
       return;
     }
 
-    if (!menu.hidden) {
+    if (menu.matches(":popover-open")) {
       dismiss();
     }
 
@@ -219,26 +206,23 @@ function createLayerMenu() {
 
     activeAnchor = anchor;
     activeAnchor.classList.add("is-open");
-    backdrop.hidden = false;
-    menu.hidden = false;
+    menu.showPopover();
     positionMenu(menu, anchor);
   };
 
   const dispose = () => {
-    backdrop.remove();
     menu.remove();
-    backdrop.removeEventListener("pointerdown", dismiss);
+    menu.removeEventListener("beforetoggle", onBeforeToggle);
     window.removeEventListener("resize", onWindowResize);
     window.removeEventListener("scroll", onWindowResize, true);
-    window.removeEventListener("keydown", onKeyDown);
-    window.removeEventListener("blur", onWindowBlur);
   };
 
   return {
     open,
     mount: () => {
-      document.body.append(backdrop, menu);
+      document.body.append(menu);
     },
+    dispose,
   };
 }
 
@@ -248,7 +232,7 @@ function positionMenu(menu, anchor) {
   const anchorRect = anchor.getBoundingClientRect();
   const menuRect = menu.getBoundingClientRect();
 
-  let left = anchorRect.left;
+  let left = anchorRect.right - menuRect.width;
   left = Math.max(
     viewportPadding,
     Math.min(left, window.innerWidth - menuRect.width - viewportPadding),

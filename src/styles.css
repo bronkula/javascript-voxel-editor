@@ -333,19 +333,19 @@ body.is-resizing-layout * {
 .layer-menu-popover {
   z-index: 40;
   min-width: 148px;
-  display: grid;
+  display: none;
   gap: 4px;
   padding: 6px;
   border-radius: 10px;
   border: 1px solid #3a4458;
   background: #101722;
   box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+  inset: auto;
+  margin: 0;
 }
 
-.layer-menu-backdrop {
-  inset: 0;
-  z-index: 39;
-  background: transparent;
+.layer-menu-popover:popover-open {
+  display: grid;
 }
 
 .layer-menu-item {
