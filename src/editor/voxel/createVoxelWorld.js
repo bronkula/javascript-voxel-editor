@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { recordVoxelPlaced, subscribe } from "../../state/editorState.js";
 
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
@@ -29,6 +30,11 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
   const pointer = new THREE.Vector2();
   const gridPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const hitPoint = new THREE.Vector3();
+
+  const unsubscribe = subscribe(() => {
+    syncLayerGroupsFromState();
+  });
+  syncLayerGroupsFromState();
 
   function onPointerMove(event) {
     const placement = pickPlacement(event);
@@ -125,6 +131,9 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
       voxelRoot.add(layerGroup);
     }
 
+    const layerMeta = getState().layers.find((layer) => layer.name === activeLayer);
+    layerGroup.visible = layerMeta ? layerMeta.visible : true;
+
     let material = materialByColor.get(activeSwatch);
     if (!material) {
       material = new THREE.MeshStandardMaterial({
@@ -140,6 +149,31 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     voxel.userData.layer = activeLayer;
     layerGroup.add(voxel);
     voxelByKey.set(key, voxel);
+    recordVoxelPlaced(activeLayer, activeSwatch);
+  }
+
+  function syncLayerGroupsFromState() {
+    const state = getState();
+    const allowedNames = new Set(state.layers.map((layer) => layer.name));
+
+    for (const [name, group] of layerGroups.entries()) {
+      if (!allowedNames.has(name)) {
+        for (const [key, mesh] of voxelByKey.entries()) {
+          if (mesh.userData.layer === name) {
+            voxelByKey.delete(key);
+          }
+        }
+        voxelRoot.remove(group);
+        layerGroups.delete(name);
+      }
+    }
+
+    for (const layer of state.layers) {
+      const group = layerGroups.get(layer.name);
+      if (group) {
+        group.visible = layer.visible;
+      }
+    }
   }
 
   return {
@@ -147,6 +181,7 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     onPointerLeave,
     onPointerDown,
     dispose: () => {
+      unsubscribe();
       hoverMarker.geometry.dispose();
       hoverMarker.material.dispose();
       voxelGeometry.dispose();

@@ -1,4 +1,12 @@
-import { getState, updateState } from "../state/editorState.js";
+import {
+  addLayer,
+  getState,
+  removeLayer,
+  setActiveLayer,
+  subscribe,
+  toggleLayerVisibility,
+  updateState,
+} from "../state/editorState.js";
 import { createLayersPanel } from "./rightSidebar/createLayersPanel.js";
 import { createPalettePanel } from "./rightSidebar/createPalettePanel.js";
 import { createPropertiesPanel } from "./rightSidebar/createPropertiesPanel.js";
@@ -9,7 +17,16 @@ export function createRightSidebar() {
   sidebar.className = "sidebar sidebar-right";
 
   sidebar.appendChild(createSectionTitle("Layers"));
-  sidebar.appendChild(createLayersPanel(updateState));
+  sidebar.appendChild(
+    createLayersPanel({
+      getState,
+      subscribe,
+      addLayer,
+      setActiveLayer,
+      removeLayer,
+      toggleLayerVisibility,
+    }),
+  );
 
   sidebar.appendChild(createSectionTitle("Properties"));
   sidebar.appendChild(createPropertiesPanel(getState));
