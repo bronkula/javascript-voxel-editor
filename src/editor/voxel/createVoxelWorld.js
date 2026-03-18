@@ -22,6 +22,16 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
   const voxelRoot = new THREE.Group();
   scene.add(voxelRoot);
 
+  const linePreviewRoot = new THREE.Group();
+  scene.add(linePreviewRoot);
+
+  const linePreviewMaterial = new THREE.MeshBasicMaterial({
+    color: 0xc7b07a,
+    transparent: true,
+    opacity: 0.45,
+    depthWrite: false,
+  });
+
   const layerGroups = new Map();
   const voxelByKey = new Map();
   const materialByColor = new Map();
@@ -41,14 +51,47 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     lastCell: null,
   };
 
+  const lineTool = {
+    isActive: false,
+    normal: null,
+    anchor: null,
+    startCell: null,
+    endCell: null,
+    previewCenters: [],
+  };
+
   const unsubscribe = subscribe(() => {
     syncLayerGroupsFromState();
+    if (!lineTool.isActive) {
+      return;
+    }
+
+    const state = getState();
+    linePreviewMaterial.color.set(state.activeSwatch);
+    if (state.activeTool !== "line") {
+      cancelLineTool();
+    }
   });
   syncLayerGroupsFromState();
 
   function onPointerMove(event) {
+    if (lineTool.isActive) {
+      const currentCell = pickCellOnPlane(event, lineTool.normal, lineTool.anchor);
+      if (!currentCell) {
+        return;
+      }
+
+      hoverMarker.visible = true;
+      hoverMarker.material.color.set(getState().activeSwatch);
+      hoverMarker.position.copy(currentCell.clone().add(lineTool.normal.clone().multiplyScalar(0.01)));
+      hoverMarker.quaternion.setFromUnitVectors(AXIS_Z, lineTool.normal);
+
+      updateLinePreview(lineTool.startCell, currentCell);
+      return;
+    }
+
     if (dragDraw.isDrawing) {
-      const currentCell = pickCellOnLockedPlane(event);
+      const currentCell = pickCellOnPlane(event, dragDraw.normal, dragDraw.anchor);
       if (!currentCell) {
         return;
       }
@@ -84,7 +127,44 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
   }
 
   function onPointerDown(event) {
-    if (getState().activeTool !== "draw") {
+    const { activeTool, activeSwatch } = getState();
+    if (activeTool === "line") {
+      if (!lineTool.isActive) {
+        const placement = pickPlacement(event);
+        if (!placement) {
+          return;
+        }
+
+        lineTool.isActive = true;
+        lineTool.normal = placement.normal.clone();
+        lineTool.anchor = placement.placePosition.clone();
+        lineTool.startCell = placement.placePosition.clone();
+        lineTool.endCell = placement.placePosition.clone();
+        linePreviewMaterial.color.set(activeSwatch);
+        updateLinePreview(lineTool.startCell, lineTool.startCell);
+
+        hoverMarker.visible = true;
+        hoverMarker.material.color.set(activeSwatch);
+        hoverMarker.position
+          .copy(placement.placePosition)
+          .add(lineTool.normal.clone().multiplyScalar(0.01));
+        hoverMarker.quaternion.setFromUnitVectors(AXIS_Z, lineTool.normal);
+        return;
+      }
+
+      const endCell =
+        pickCellOnPlane(event, lineTool.normal, lineTool.anchor) ?? lineTool.endCell;
+      if (!endCell) {
+        cancelLineTool();
+        return;
+      }
+
+      updateLinePreview(lineTool.startCell, endCell);
+      commitLinePreview();
+      return;
+    }
+
+    if (activeTool !== "draw") {
       return;
     }
 
@@ -218,8 +298,8 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     recordVoxelPlaced(activeLayerId, activeSwatch);
   }
 
-  function pickCellOnLockedPlane(event) {
-    if (!dragDraw.normal || !dragDraw.anchor) {
+  function pickCellOnPlane(event, normal, anchor) {
+    if (!normal || !anchor) {
       return null;
     }
 
@@ -228,14 +308,14 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
 
     raycaster.setFromCamera(pointer, camera);
-    lockedPlane.setFromNormalAndCoplanarPoint(dragDraw.normal, dragDraw.anchor);
+    lockedPlane.setFromNormalAndCoplanarPoint(normal, anchor);
 
     const hit = raycaster.ray.intersectPlane(lockedPlane, hitPoint);
     if (!hit) {
       return null;
     }
 
-    const snapped = snapPointToPlaneGrid(hitPoint.clone(), dragDraw.normal, dragDraw.anchor);
+    const snapped = snapPointToPlaneGrid(hitPoint.clone(), normal, anchor);
     if (!isInsideBounds(snapped, gridHalf) || snapped.y < 0.5) {
       return null;
     }
@@ -266,6 +346,13 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
   }
 
   function drawLine(fromCenter, toCenter) {
+    const centers = getLineCenters(fromCenter, toCenter);
+    for (const center of centers) {
+      placeVoxel(center);
+    }
+  }
+
+  function getLineCenters(fromCenter, toCenter) {
     const from = centerToIndex(fromCenter);
     const to = centerToIndex(toCenter);
     const dx = to.x - from.x;
@@ -274,17 +361,57 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     const steps = Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz));
 
     if (steps === 0) {
-      placeVoxel(fromCenter);
-      return;
+      return [fromCenter.clone()];
     }
+
+    const centers = [];
+    const seen = new Set();
 
     for (let i = 0; i <= steps; i += 1) {
       const t = i / steps;
       const x = Math.round(from.x + dx * t);
       const y = Math.round(from.y + dy * t);
       const z = Math.round(from.z + dz * t);
-      placeVoxel(indexToCenter({ x, y, z }));
+      const key = `${x}:${y}:${z}`;
+      if (seen.has(key)) {
+        continue;
+      }
+
+      seen.add(key);
+      centers.push(indexToCenter({ x, y, z }));
     }
+
+    return centers;
+  }
+
+  function updateLinePreview(startCenter, endCenter) {
+    lineTool.endCell = endCenter.clone();
+    const centers = getLineCenters(startCenter, endCenter);
+    lineTool.previewCenters = centers;
+
+    linePreviewRoot.clear();
+    for (const center of centers) {
+      const previewVoxel = new THREE.Mesh(voxelGeometry, linePreviewMaterial);
+      previewVoxel.position.copy(center);
+      linePreviewRoot.add(previewVoxel);
+    }
+  }
+
+  function commitLinePreview() {
+    for (const center of lineTool.previewCenters) {
+      placeVoxel(center);
+    }
+    cancelLineTool();
+  }
+
+  function cancelLineTool() {
+    lineTool.isActive = false;
+    lineTool.normal = null;
+    lineTool.anchor = null;
+    lineTool.startCell = null;
+    lineTool.endCell = null;
+    lineTool.previewCenters = [];
+    linePreviewRoot.clear();
   }
 
   function syncLayerGroupsFromState() {
@@ -317,10 +444,12 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     onPointerDown,
     onPointerUp,
     dispose: () => {
+      cancelLineTool();
       unsubscribe();
       hoverMarker.geometry.dispose();
       hoverMarker.material.dispose();
       voxelGeometry.dispose();
+      linePreviewMaterial.dispose();
       materialByColor.forEach((material) => material.dispose());
     },
   };

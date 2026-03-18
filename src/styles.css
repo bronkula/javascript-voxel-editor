@@ -89,7 +89,8 @@ body {
 }
 
 .tool-list {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
 }
 
@@ -102,8 +103,21 @@ body {
   border-radius: 9px;
   padding: 8px 11px;
   font: inherit;
-  text-align: left;
+  text-align: center;
   cursor: pointer;
+}
+
+.tool-button {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+.tool-icon {
+  width: 16px;
+  height: 16px;
 }
 
 .tool-button:hover,
