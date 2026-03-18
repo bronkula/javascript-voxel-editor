@@ -140,6 +140,16 @@ body {
   font-weight: 700;
 }
 
+.plane-lock-button.is-active {
+  background: linear-gradient(
+    180deg,
+    var(--accent) 0%,
+    var(--accent-strong) 100%
+  );
+  color: #111418;
+  border-color: transparent;
+}
+
 .layers-panel {
   display: grid;
   gap: 10px;
@@ -381,12 +391,20 @@ body {
 }
 
 .viewport-overlay-controls {
-  display: flex;
-  justify-content: center;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
   width: 108px;
 }
 
 .mode-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  width: 100%;
+}
+
+.plane-lock-row {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 6px;

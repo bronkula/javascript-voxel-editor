@@ -3,6 +3,7 @@ import { recordVoxelPlaced, subscribe } from "../../state/editorState.js";
 
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
+const AXIS_X = new THREE.Vector3(1, 0, 0);
 
 export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState }) {
   const voxelGeometry = new THREE.BoxGeometry(1, 1, 1);
@@ -209,6 +210,20 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
   }
 
   function pickPlacement(event) {
+    const planeLockNormal = planeLockToNormal(getState().planeLock);
+    if (planeLockNormal) {
+      const basePlacement = pickPlacementAuto(event);
+      if (!basePlacement) {
+        return null;
+      }
+
+      return pickPlacementOnPlane(event, planeLockNormal, basePlacement.placePosition);
+    }
+
+    return pickPlacementAuto(event);
+  }
+
+  function pickPlacementAuto(event) {
     const rect = domElement.getBoundingClientRect();
     pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
@@ -255,6 +270,19 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
       normal: AXIS_Y.clone(),
       highlightCenter: new THREE.Vector3(snappedX, 0.01, snappedZ),
       placePosition,
+    };
+  }
+
+  function pickPlacementOnPlane(event, normal, anchor) {
+    const snapped = pickCellOnPlane(event, normal, anchor);
+    if (!snapped) {
+      return null;
+    }
+
+    return {
+      normal: normal.clone(),
+      highlightCenter: snapped.clone().add(normal.clone().multiplyScalar(0.01)),
+      placePosition: snapped,
     };
   }
 
@@ -453,6 +481,22 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
       materialByColor.forEach((material) => material.dispose());
     },
   };
+}
+
+function planeLockToNormal(planeLock) {
+  if (planeLock === "x") {
+    return AXIS_X.clone();
+  }
+
+  if (planeLock === "y") {
+    return AXIS_Y.clone();
+  }
+
+  if (planeLock === "z") {
+    return AXIS_Z.clone();
+  }
+
+  return null;
 }
 
 function centerToIndex(position) {

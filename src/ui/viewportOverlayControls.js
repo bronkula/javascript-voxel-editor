@@ -6,6 +6,13 @@ const modes = [
   { id: "scale", label: "Scale", icon: scaleIcon },
 ];
 
+const planeLocks = [
+  { id: "auto", label: "Auto Plane", icon: autoPlaneIcon },
+  { id: "x", label: "Lock X Plane", icon: () => axisIcon("X") },
+  { id: "y", label: "Lock Y Plane", icon: () => axisIcon("Y") },
+  { id: "z", label: "Lock Z Plane", icon: () => axisIcon("Z") },
+];
+
 export function createViewportOverlayControls({ onResetHome }) {
   const container = document.createElement("div");
   container.className = "viewport-overlay-controls";
@@ -42,12 +49,36 @@ export function createViewportOverlayControls({ onResetHome }) {
   row.appendChild(homeButton);
   container.appendChild(row);
 
+  const planeRow = document.createElement("div");
+  planeRow.className = "plane-lock-row";
+
+  for (const planeLock of planeLocks) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "mode-button plane-lock-button";
+    button.dataset.planeLock = planeLock.id;
+    button.title = planeLock.label;
+    button.setAttribute("aria-label", planeLock.label);
+    button.appendChild(planeLock.icon());
+    button.addEventListener("click", () => updateState({ planeLock: planeLock.id }));
+    planeRow.appendChild(button);
+  }
+
+  container.appendChild(planeRow);
+
   const sync = () => {
-    const { transformMode } = getState();
+    const { transformMode, planeLock } = getState();
     for (const button of container.querySelectorAll(".mode-button")) {
       button.classList.toggle(
         "is-active",
         button.dataset.mode === transformMode,
+      );
+    }
+
+    for (const button of container.querySelectorAll(".plane-lock-button")) {
+      button.classList.toggle(
+        "is-active",
+        button.dataset.planeLock === planeLock,
       );
     }
   };
@@ -110,5 +141,31 @@ function homeIcon() {
   );
   path.setAttribute("fill", "currentColor");
   svg.appendChild(path);
+  return svg;
+}
+
+function autoPlaneIcon() {
+  const svg = iconBase();
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute(
+    "d",
+    "M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8zm0 1.6a4.6 4.6 0 1 1 0 9.2 4.6 4.6 0 0 1 0-9.2zm-.8 1.9h1.6v2h2v1.6h-2v2H7.2v-2h-2V7.3h2v-2z",
+  );
+  path.setAttribute("fill", "currentColor");
+  svg.appendChild(path);
+  return svg;
+}
+
+function axisIcon(axis) {
+  const svg = iconBase();
+  const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+  text.setAttribute("x", "8");
+  text.setAttribute("y", "11");
+  text.setAttribute("text-anchor", "middle");
+  text.setAttribute("font-size", "9");
+  text.setAttribute("font-weight", "700");
+  text.setAttribute("fill", "currentColor");
+  text.textContent = axis;
+  svg.appendChild(text);
   return svg;
 }

@@ -11,6 +11,7 @@ const state = {
   activeLayerId: initialLayer.id,
   activeSwatch: "#c7b07a",
   transformMode: "rotate",
+  planeLock: "auto",
   layers: [initialLayer],
   layerColorCounts: {
     [initialLayer.id]: {},
