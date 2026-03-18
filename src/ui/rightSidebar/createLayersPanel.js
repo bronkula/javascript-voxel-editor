@@ -13,6 +13,9 @@ export function createLayersPanel({
   const container = document.createElement("div");
   container.className = "panel-card layers-panel";
 
+  const layerMenu = createLayerMenu();
+  document.body.appendChild(layerMenu.element);
+
   const header = document.createElement("div");
   header.className = "layers-header";
 
@@ -40,9 +43,14 @@ export function createLayersPanel({
           state,
           activeLayer,
           setActiveLayer,
-          removeLayer,
           toggleLayerVisibility,
-          clearLayer,
+          openLayerMenu: (buttonElement, layerId) => {
+            layerMenu.open({
+              anchor: buttonElement,
+              onClear: () => clearLayer(layerId),
+              onDelete: () => removeLayer(layerId),
+            });
+          },
         }),
       );
     }
@@ -59,9 +67,8 @@ function createLayerRow({
   state,
   activeLayer,
   setActiveLayer,
-  removeLayer,
   toggleLayerVisibility,
-  clearLayer,
+  openLayerMenu,
 }) {
   const row = document.createElement("div");
   row.className = "layer-row";
@@ -91,22 +98,18 @@ function createLayerRow({
   toggle.appendChild(createVisibilityIcon(visibility));
   toggle.addEventListener("click", () => toggleLayerVisibility(layer.id));
 
-  const remove = document.createElement("button");
-  remove.type = "button";
-  remove.className = "layer-mini-button layer-remove-button";
-  remove.textContent = "-";
-  remove.title = "Remove Layer";
-  remove.addEventListener("click", () => removeLayer(layer.id));
+  const menu = document.createElement("button");
+  menu.type = "button";
+  menu.className = "layer-mini-button layer-menu-button";
+  menu.textContent = "...";
+  menu.title = "Layer Actions";
+  menu.setAttribute("aria-label", "Layer Actions");
+  menu.addEventListener("click", (event) => {
+    event.stopPropagation();
+    openLayerMenu(menu, layer.id);
+  });
 
-  const clear = document.createElement("button");
-  clear.type = "button";
-  clear.className = "layer-mini-button layer-clear-button";
-  clear.textContent = "C";
-  clear.title = "Clear Layer Voxels";
-  clear.setAttribute("aria-label", "Clear Layer Voxels");
-  clear.addEventListener("click", () => clearLayer(layer.id));
-
-  actions.append(toggle, clear, remove);
+  actions.append(toggle, menu);
   top.append(name, actions);
 
   const palette = createLayerPalette(state.layerColorCounts[layer.id] ?? {});
@@ -116,6 +119,107 @@ function createLayerRow({
     row.appendChild(palette);
   }
   return row;
+}
+
+function createLayerMenu() {
+  const menu = document.createElement("div");
+  menu.className = "layer-menu-popover";
+  menu.hidden = true;
+  menu.style.position = "fixed";
+
+  const clearButton = document.createElement("button");
+  clearButton.type = "button";
+  clearButton.className = "layer-menu-item";
+  clearButton.textContent = "Clear Layer";
+
+  const deleteButton = document.createElement("button");
+  deleteButton.type = "button";
+  deleteButton.className = "layer-menu-item layer-menu-item-danger";
+  deleteButton.textContent = "Delete Layer";
+
+  menu.append(clearButton, deleteButton);
+
+  const dismiss = () => {
+    menu.hidden = true;
+  };
+
+  const onDocumentClick = (event) => {
+    if (!menu.hidden && !menu.contains(event.target)) {
+      dismiss();
+    }
+  };
+
+  const onWindowResize = () => {
+    if (!menu.hidden) {
+      dismiss();
+    }
+  };
+
+  const onKeyDown = (event) => {
+    if (event.key === "Escape" && !menu.hidden) {
+      dismiss();
+    }
+  };
+
+  document.addEventListener("pointerdown", onDocumentClick);
+  window.addEventListener("resize", onWindowResize);
+  window.addEventListener("scroll", onWindowResize, true);
+  window.addEventListener("keydown", onKeyDown);
+
+  const open = ({ anchor, onClear, onDelete }) => {
+    clearButton.onclick = () => {
+      onClear();
+      dismiss();
+    };
+
+    deleteButton.onclick = () => {
+      onDelete();
+      dismiss();
+    };
+
+    menu.hidden = false;
+    positionMenu(menu, anchor);
+  };
+
+  const dispose = () => {
+    menu.remove();
+    document.removeEventListener("pointerdown", onDocumentClick);
+    window.removeEventListener("resize", onWindowResize);
+    window.removeEventListener("scroll", onWindowResize, true);
+    window.removeEventListener("keydown", onKeyDown);
+  };
+
+  return {
+    element: menu,
+    open,
+  };
+}
+
+function positionMenu(menu, anchor) {
+  const spacing = 8;
+  const viewportPadding = 10;
+  const anchorRect = anchor.getBoundingClientRect();
+  const menuRect = menu.getBoundingClientRect();
+
+  let left = anchorRect.left;
+  left = Math.max(
+    viewportPadding,
+    Math.min(left, window.innerWidth - menuRect.width - viewportPadding),
+  );
+
+  let top = anchorRect.bottom + spacing;
+  const wouldOverflowBottom = top + menuRect.height > window.innerHeight - viewportPadding;
+  if (wouldOverflowBottom) {
+    top = anchorRect.top - menuRect.height - spacing;
+  }
+
+  top = Math.max(
+    viewportPadding,
+    Math.min(top, window.innerHeight - menuRect.height - viewportPadding),
+  );
+
+  menu.style.left = `${Math.round(left)}px`;
+  menu.style.top = `${Math.round(top)}px`;
 }
 
 function createVisibilityIcon(visibility) {
