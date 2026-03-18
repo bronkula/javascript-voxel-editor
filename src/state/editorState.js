@@ -9,7 +9,7 @@ const initialLayer = {
 const state = {
   activeTool: "draw",
   activeLayerId: initialLayer.id,
-  activeSwatch: "#c7b07a",
+  activeSwatch: "#8f4b43",
   transformMode: "rotate",
   planeLock: "auto",
   layers: [initialLayer],
