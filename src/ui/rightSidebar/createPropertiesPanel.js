@@ -5,22 +5,13 @@ export function createPropertiesPanel({ getState, updateState, subscribe }) {
   const container = document.createElement("div");
   container.className = "panel-card properties";
 
-  const rowsRoot = document.createElement("div");
-  rowsRoot.className = "properties-meta";
-  container.appendChild(rowsRoot);
-
   const controlsRoot = document.createElement("div");
   controlsRoot.className = "properties-controls";
   container.appendChild(controlsRoot);
 
   const sync = () => {
     const state = getState();
-    rowsRoot.innerHTML = "";
     controlsRoot.innerHTML = "";
-
-    rowsRoot.appendChild(createMetaRow("Mode", state.transformMode));
-    rowsRoot.appendChild(createMetaRow("Tool", state.activeTool));
-    rowsRoot.appendChild(createMetaRow("Layer", getActiveLayerName(state)));
 
     if (state.activeTool === "draw") {
       controlsRoot.appendChild(
@@ -73,7 +64,7 @@ export function createPropertiesPanel({ getState, updateState, subscribe }) {
     if (!controlsRoot.hasChildNodes()) {
       const hint = document.createElement("p");
       hint.className = "properties-hint";
-      hint.textContent = "No tool-specific settings.";
+      hint.textContent = "No settings for this tool.";
       controlsRoot.appendChild(hint);
     }
   };
@@ -82,21 +73,6 @@ export function createPropertiesPanel({ getState, updateState, subscribe }) {
   subscribe(sync);
 
   return container;
-}
-
-function createMetaRow(label, value) {
-  const row = document.createElement("div");
-  row.className = "property-row";
-
-  const key = document.createElement("span");
-  key.textContent = label;
-
-  const val = document.createElement("strong");
-  val.textContent = value;
-
-  row.appendChild(key);
-  row.appendChild(val);
-  return row;
 }
 
 function createNumberControl({ label, value, min, max, onInput }) {
@@ -167,9 +143,4 @@ function createToggleControl({ label, checked, onInput }) {
   row.appendChild(text);
   row.appendChild(input);
   return row;
-}
-
-function getActiveLayerName(state) {
-  const active = state.layers.find((layer) => layer.id === state.activeLayerId);
-  return active ? active.name : "None";
 }
