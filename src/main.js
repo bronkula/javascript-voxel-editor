@@ -2,7 +2,8 @@ import "./styles.css";
 import { createLeftSidebar } from "./ui/sidebarLeft.js";
 import { createRightSidebar } from "./ui/sidebarRight.js";
 import { createViewport } from "./editor/viewport.js";
-import { subscribe } from "./state/editorState.js";
+import { getState, subscribe } from "./state/editorState.js";
+import { createExportRequirementsModal } from "./ui/exportRequirementsModal.js";
 
 const app = document.querySelector("#app");
 
@@ -14,9 +15,9 @@ topbar.className = "topbar";
 topbar.innerHTML = `
   <div class="brand">Voxel Forge</div>
   <div class="topbar-actions">
-    <button class="ghost-button" type="button">New</button>
-    <button class="ghost-button" type="button">Save</button>
-    <button class="ghost-button" type="button">Export</button>
+    <button class="ghost-button" type="button" data-action="new">New</button>
+    <button class="ghost-button" type="button" data-action="save">Save</button>
+    <button class="ghost-button" type="button" data-action="export">Export</button>
   </div>
 `;
 
@@ -44,6 +45,16 @@ workspace.append(
 );
 shell.append(topbar, workspace);
 app.appendChild(shell);
+
+const exportModal = createExportRequirementsModal({ getState });
+app.appendChild(exportModal.element);
+
+const exportButton = topbar.querySelector('[data-action="export"]');
+if (exportButton) {
+  exportButton.addEventListener("click", () => {
+    exportModal.open();
+  });
+}
 
 createViewport(viewportWrap);
 enableSidebarResizer({
