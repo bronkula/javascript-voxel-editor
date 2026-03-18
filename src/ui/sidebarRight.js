@@ -5,6 +5,7 @@ import {
   removeLayer,
   setActiveLayer,
   subscribe,
+  toggleLayerLock,
   toggleLayerVisibility,
   updateState,
 } from "../state/editorState.js";
@@ -36,6 +37,7 @@ export function createRightSidebar({ onClearLayer = () => {} } = {}) {
       setActiveLayer,
       removeLayer,
       toggleLayerVisibility,
+      toggleLayerLock,
       clearLayer: onClearLayer,
     }),
   );

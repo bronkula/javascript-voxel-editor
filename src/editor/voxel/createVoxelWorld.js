@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import {
+  getLayerVisibilityState,
+  isLayerInteractable,
   recordVoxelPlaced,
   recordVoxelRemoved,
   subscribe,
@@ -183,6 +185,13 @@ export function createVoxelWorld({
 
   function onPointerDown(event) {
     const { activeTool, activeSwatch } = getState();
+    const activeLayer = getState().layers.find(
+      (layer) => layer.id === getState().activeLayerId,
+    );
+    if (!isLayerInteractable(activeLayer)) {
+      return;
+    }
+
     if (isConstructionTool(activeTool)) {
       if (lineTool.isActive && lineTool.toolId !== activeTool) {
         cancelShapeTool();
@@ -406,6 +415,11 @@ export function createVoxelWorld({
     }
 
     const { activeLayerId, activeSwatch } = getState();
+    const activeLayer = getState().layers.find((layer) => layer.id === activeLayerId);
+    if (!isLayerInteractable(activeLayer)) {
+      return false;
+    }
+
     return upsertVoxel({
       layerId: activeLayerId,
       swatch: activeSwatch,
@@ -483,6 +497,11 @@ export function createVoxelWorld({
     }
 
     const { activeLayerId } = getState();
+    const activeLayer = getState().layers.find((layer) => layer.id === activeLayerId);
+    if (!isLayerInteractable(activeLayer)) {
+      return false;
+    }
+
     const key = toVoxelKey(activeLayerId, snappedCenter);
     const voxel = voxelByKey.get(key);
     if (!voxel) {
@@ -1193,7 +1212,7 @@ export function createVoxelWorld({
 }
 
 function applyLayerVisibilityToGroup(group, layer) {
-  const visibility = getLayerVisibility(layer);
+  const visibility = getLayerVisibilityState(layer);
   const opacity = layerOpacity(visibility);
 
   group.visible = visibility !== "hidden";
@@ -1207,22 +1226,6 @@ function applyLayerVisibilityToGroup(group, layer) {
     child.material.depthWrite = opacity >= 1;
     child.material.needsUpdate = true;
   }
-}
-
-function getLayerVisibility(layer) {
-  if (!layer) {
-    return "visible";
-  }
-
-  if (
-    layer.visibility === "visible" ||
-    layer.visibility === "ghost" ||
-    layer.visibility === "hidden"
-  ) {
-    return layer.visibility;
-  }
-
-  return layer.visible === false ? "hidden" : "visible";
 }
 
 function layerOpacity(visibility) {
@@ -1255,7 +1258,7 @@ function findFirstInteractableVoxelHit(hits, layers) {
       continue;
     }
 
-    if (isLayerInteractable(layerId, layers)) {
+    if (isHitLayerInteractable(layerId, layers)) {
       return hit;
     }
   }
@@ -1263,9 +1266,9 @@ function findFirstInteractableVoxelHit(hits, layers) {
   return null;
 }
 
-function isLayerInteractable(layerId, layers) {
+function isHitLayerInteractable(layerId, layers) {
   const layer = layers.find((item) => item.id === layerId);
-  return getLayerVisibility(layer) !== "hidden";
+  return isLayerInteractable(layer);
 }
 
 function getPlaneAxes(normal) {

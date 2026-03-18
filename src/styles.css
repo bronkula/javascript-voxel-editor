@@ -325,6 +325,11 @@ body.is-resizing-layout * {
   line-height: 1;
 }
 
+.layer-menu-button.is-open {
+  border-color: var(--accent);
+  background: #1a2534;
+}
+
 .layer-menu-popover {
   z-index: 40;
   min-width: 148px;
@@ -335,6 +340,12 @@ body.is-resizing-layout * {
   border: 1px solid #3a4458;
   background: #101722;
   box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+}
+
+.layer-menu-backdrop {
+  inset: 0;
+  z-index: 39;
+  background: transparent;
 }
 
 .layer-menu-item {

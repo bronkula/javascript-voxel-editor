@@ -38,6 +38,7 @@ export function saveProjectSnapshot(state, voxels) {
         layer.id,
         layer.name,
         normalizeLayerVisibility(layer),
+        Boolean(layer.locked),
       ]),
     },
     c: swatches,
@@ -73,10 +74,12 @@ export function loadProjectSnapshot() {
       const id = String(entry[0]);
       const name = String(entry[1]);
       const visibility = normalizeVisibility(entry[2]);
+      const locked = Boolean(entry[3]);
       return {
         id,
         name,
         visibility,
+        locked,
         visible: visibility !== "hidden",
       };
     })

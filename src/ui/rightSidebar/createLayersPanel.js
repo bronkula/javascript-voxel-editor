@@ -8,13 +8,14 @@ export function createLayersPanel({
   setActiveLayer,
   removeLayer,
   toggleLayerVisibility,
+  toggleLayerLock,
   clearLayer,
 }) {
   const container = document.createElement("div");
   container.className = "panel-card layers-panel";
 
   const layerMenu = createLayerMenu();
-  document.body.appendChild(layerMenu.element);
+  layerMenu.mount();
 
   const header = document.createElement("div");
   header.className = "layers-header";
@@ -45,10 +46,13 @@ export function createLayersPanel({
           setActiveLayer,
           toggleLayerVisibility,
           openLayerMenu: (buttonElement, layerId) => {
+            const targetLayer = state.layers.find((item) => item.id === layerId);
             layerMenu.open({
               anchor: buttonElement,
+              lockLabel: targetLayer?.locked ? "Unlock Layer" : "Lock Layer",
               onClear: () => clearLayer(layerId),
               onDelete: () => removeLayer(layerId),
+              onToggleLock: () => toggleLayerLock(layerId),
             });
           },
         }),
@@ -122,6 +126,11 @@ function createLayerRow({
 }
 
 function createLayerMenu() {
+  const backdrop = document.createElement("div");
+  backdrop.className = "layer-menu-backdrop";
+  backdrop.hidden = true;
+  backdrop.style.position = "fixed";
+
   const menu = document.createElement("div");
   menu.className = "layer-menu-popover";
   menu.hidden = true;
@@ -137,14 +146,29 @@ function createLayerMenu() {
   deleteButton.className = "layer-menu-item layer-menu-item-danger";
   deleteButton.textContent = "Delete Layer";
 
-  menu.append(clearButton, deleteButton);
+  const lockButton = document.createElement("button");
+  lockButton.type = "button";
+  lockButton.className = "layer-menu-item";
+  lockButton.textContent = "Lock Layer";
+
+  menu.append(lockButton, clearButton, deleteButton);
+
+  let activeAnchor = null;
 
   const dismiss = () => {
+    if (activeAnchor) {
+      activeAnchor.classList.remove("is-open");
+      activeAnchor = null;
+    }
+    backdrop.hidden = true;
     menu.hidden = true;
+    clearButton.onclick = null;
+    deleteButton.onclick = null;
+    lockButton.onclick = null;
   };
 
-  const onDocumentClick = (event) => {
-    if (!menu.hidden && !menu.contains(event.target)) {
+  const onWindowBlur = () => {
+    if (!menu.hidden) {
       dismiss();
     }
   };
@@ -161,12 +185,22 @@ function createLayerMenu() {
     }
   };
 
-  document.addEventListener("pointerdown", onDocumentClick);
+  backdrop.addEventListener("pointerdown", dismiss);
   window.addEventListener("resize", onWindowResize);
   window.addEventListener("scroll", onWindowResize, true);
   window.addEventListener("keydown", onKeyDown);
+  window.addEventListener("blur", onWindowBlur);
 
-  const open = ({ anchor, onClear, onDelete }) => {
+  const open = ({ anchor, lockLabel, onClear, onDelete, onToggleLock }) => {
+    if (!menu.hidden && activeAnchor === anchor) {
+      dismiss();
+      return;
+    }
+
+    if (!menu.hidden) {
+      dismiss();
+    }
+
     clearButton.onclick = () => {
       onClear();
       dismiss();
@@ -177,21 +211,34 @@ function createLayerMenu() {
       dismiss();
     };
 
+    lockButton.textContent = lockLabel;
+    lockButton.onclick = () => {
+      onToggleLock();
+      dismiss();
+    };
+
+    activeAnchor = anchor;
+    activeAnchor.classList.add("is-open");
+    backdrop.hidden = false;
     menu.hidden = false;
     positionMenu(menu, anchor);
   };
 
   const dispose = () => {
+    backdrop.remove();
     menu.remove();
-    document.removeEventListener("pointerdown", onDocumentClick);
+    backdrop.removeEventListener("pointerdown", dismiss);
     window.removeEventListener("resize", onWindowResize);
     window.removeEventListener("scroll", onWindowResize, true);
     window.removeEventListener("keydown", onKeyDown);
+    window.removeEventListener("blur", onWindowBlur);
   };
 
   return {
-    element: menu,
     open,
+    mount: () => {
+      document.body.append(backdrop, menu);
+    },
   };
 }
 

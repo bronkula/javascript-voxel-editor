@@ -2,9 +2,11 @@ import { describe, expect, test, vi } from "vitest";
 import {
   addLayer,
   getState,
+  isLayerInteractable,
   removeLayer,
   setActiveLayer,
   subscribe,
+  toggleLayerLock,
   toggleLayerVisibility,
   updateState,
 } from "./editorState.js";
@@ -93,5 +95,33 @@ describe("editorState", () => {
     expect(getState().toolSettings.circle.shapeFilled).toBe(true);
 
     updateState(snapshot);
+  });
+
+  test("layer lock and hidden state both make a layer non-interactable", () => {
+    const first = getState().layers[0];
+
+    toggleLayerLock(first.id);
+    const lockedLayer = getState().layers.find(
+      (layer) => layer.id === first.id,
+    );
+    expect(lockedLayer.locked).toBe(true);
+    expect(isLayerInteractable(lockedLayer)).toBe(false);
+
+    toggleLayerLock(first.id);
+    const unlockedLayer = getState().layers.find(
+      (layer) => layer.id === first.id,
+    );
+    expect(unlockedLayer.locked).toBe(false);
+    expect(isLayerInteractable(unlockedLayer)).toBe(true);
+
+    toggleLayerVisibility(first.id);
+    toggleLayerVisibility(first.id);
+    const hiddenLayer = getState().layers.find(
+      (layer) => layer.id === first.id,
+    );
+    expect(hiddenLayer.visibility).toBe("hidden");
+    expect(isLayerInteractable(hiddenLayer)).toBe(false);
+
+    toggleLayerVisibility(first.id);
   });
 });

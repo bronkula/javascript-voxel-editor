@@ -11,6 +11,7 @@ const initialLayer = {
   id: "layer-1",
   name: "Layer 1",
   visibility: "visible",
+  locked: false,
   visible: true,
 };
 
@@ -120,7 +121,13 @@ export function addLayer() {
   const layerName = nextLayerName(state.layers);
   state.layers = [
     ...state.layers,
-    { id: layerId, name: layerName, visibility: "visible", visible: true },
+    {
+      id: layerId,
+      name: layerName,
+      visibility: "visible",
+      locked: false,
+      visible: true,
+    },
   ];
   state.layerColorCounts = {
     ...state.layerColorCounts,
@@ -160,20 +167,27 @@ export function toggleLayerVisibility(layerId) {
       return layer;
     }
 
-    const currentVisibility =
-      layer.visibility === "visible" ||
-      layer.visibility === "ghost" ||
-      layer.visibility === "hidden"
-        ? layer.visibility
-        : layer.visible === false
-          ? "hidden"
-          : "visible";
+    const currentVisibility = getLayerVisibilityState(layer);
 
     const nextVisibility = nextLayerVisibility(currentVisibility);
     return {
       ...layer,
       visibility: nextVisibility,
       visible: nextVisibility !== "hidden",
+    };
+  });
+  emit();
+}
+
+export function toggleLayerLock(layerId) {
+  state.layers = state.layers.map((layer) => {
+    if (layer.id !== layerId) {
+      return layer;
+    }
+
+    return {
+      ...layer,
+      locked: !Boolean(layer.locked),
     };
   });
   emit();
@@ -223,6 +237,30 @@ export function getActiveLayer() {
     state.layers[0] ??
     null
   );
+}
+
+export function getLayerVisibilityState(layer) {
+  if (!layer) {
+    return "visible";
+  }
+
+  if (
+    layer.visibility === "visible" ||
+    layer.visibility === "ghost" ||
+    layer.visibility === "hidden"
+  ) {
+    return layer.visibility;
+  }
+
+  return layer.visible === false ? "hidden" : "visible";
+}
+
+export function isLayerInteractable(layer) {
+  if (!layer) {
+    return true;
+  }
+
+  return getLayerVisibilityState(layer) !== "hidden" && !Boolean(layer.locked);
 }
 
 function nextLayerName(layers) {
