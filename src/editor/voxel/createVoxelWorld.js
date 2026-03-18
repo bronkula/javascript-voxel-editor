@@ -1,5 +1,9 @@
 import * as THREE from "three";
-import { recordVoxelPlaced, subscribe } from "../../state/editorState.js";
+import {
+  recordVoxelPlaced,
+  recordVoxelRemoved,
+  subscribe,
+} from "../../state/editorState.js";
 import {
   clampInteger,
   signWithFallback,
@@ -8,6 +12,7 @@ import {
 import {
   getToolSetting,
   isConstructionTool,
+  isShapeTool,
   TOOL_DEFAULTS,
   TOOL_LIMITS,
 } from "../../tools/toolConfig.js";
@@ -56,6 +61,7 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
 
   const dragDraw = {
     isDrawing: false,
+    mode: null,
     pointerId: null,
     normal: null,
     anchor: null,
@@ -123,15 +129,26 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
       hoverMarker.quaternion.setFromUnitVectors(AXIS_Z, dragDraw.normal);
 
       if (event.shiftKey) {
-        drawBrushLine(dragDraw.startCell, currentCell, dragDraw.normal);
+        if (dragDraw.mode === "erase") {
+          eraseBrushLine(dragDraw.startCell, currentCell, dragDraw.normal);
+        } else {
+          drawBrushLine(dragDraw.startCell, currentCell, dragDraw.normal);
+        }
       } else {
-        drawBrushLine(dragDraw.lastCell, currentCell, dragDraw.normal);
+        if (dragDraw.mode === "erase") {
+          eraseBrushLine(dragDraw.lastCell, currentCell, dragDraw.normal);
+        } else {
+          drawBrushLine(dragDraw.lastCell, currentCell, dragDraw.normal);
+        }
         dragDraw.lastCell = currentCell;
       }
       return;
     }
 
-    const placement = pickPlacement(event);
+    const placement =
+      getState().activeTool === "erase"
+        ? pickErasePlacement(event)
+        : pickPlacement(event);
     if (!placement) {
       hoverMarker.visible = false;
       return;
@@ -201,18 +218,24 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
       return;
     }
 
-    if (activeTool !== "draw") {
+    if (activeTool !== "draw" && activeTool !== "erase") {
       return;
     }
 
-    const placement = pickPlacement(event);
+    const placement =
+      activeTool === "erase" ? pickErasePlacement(event) : pickPlacement(event);
     if (!placement) {
       return;
     }
 
-    placeDrawBrush(placement.placePosition, placement.normal);
+    if (activeTool === "erase") {
+      eraseDrawBrush(placement.placePosition, placement.normal);
+    } else {
+      placeDrawBrush(placement.placePosition, placement.normal);
+    }
 
     dragDraw.isDrawing = true;
+    dragDraw.mode = activeTool;
     dragDraw.pointerId = event.pointerId;
     dragDraw.normal = placement.normal.clone();
     dragDraw.anchor = placement.placePosition.clone();
@@ -238,6 +261,7 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     }
 
     dragDraw.isDrawing = false;
+    dragDraw.mode = null;
     dragDraw.pointerId = null;
     dragDraw.normal = null;
     dragDraw.anchor = null;
@@ -322,16 +346,61 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     };
   }
 
-  function placeVoxel(centerPosition) {
+  function pickErasePlacement(event) {
+    const rect = domElement.getBoundingClientRect();
+    pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+    raycaster.setFromCamera(pointer, camera);
+
+    const voxelHits = raycaster.intersectObjects(voxelRoot.children, true);
+    if (voxelHits.length === 0) {
+      return null;
+    }
+
+    const hit = voxelHits[0];
+    const normal = snapNormal(
+      hit.face.normal.clone().transformDirection(hit.object.matrixWorld),
+    );
+    const placePosition = snapCenter(hit.object.position.clone());
+
+    if (!isInsideBounds(placePosition, gridHalf) || placePosition.y < 0.5) {
+      return null;
+    }
+
+    return {
+      normal,
+      highlightCenter: placePosition
+        .clone()
+        .add(normal.clone().multiplyScalar(0.51)),
+      placePosition,
+    };
+  }
+
+  function placeVoxel(centerPosition, { replaceExisting = false } = {}) {
     const snappedCenter = snapCenter(centerPosition.clone());
     if (!isInsideBounds(snappedCenter, gridHalf) || snappedCenter.y < 0.5) {
-      return;
+      return false;
     }
 
     const { activeLayerId, activeSwatch } = getState();
     const key = toVoxelKey(activeLayerId, snappedCenter);
-    if (voxelByKey.has(key)) {
-      return;
+    const existingVoxel = voxelByKey.get(key);
+    if (existingVoxel) {
+      if (!replaceExisting) {
+        return false;
+      }
+
+      const existingSwatch = existingVoxel.userData?.swatch;
+      if (existingSwatch === activeSwatch) {
+        return true;
+      }
+
+      existingVoxel.parent?.remove(existingVoxel);
+      voxelByKey.delete(key);
+      if (existingSwatch) {
+        recordVoxelRemoved(activeLayerId, existingSwatch);
+      }
     }
 
     let layerGroup = layerGroups.get(activeLayerId);
@@ -341,7 +410,9 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
       voxelRoot.add(layerGroup);
     }
 
-    const layerMeta = getState().layers.find((layer) => layer.id === activeLayerId);
+    const layerMeta = getState().layers.find(
+      (layer) => layer.id === activeLayerId,
+    );
     layerGroup.visible = layerMeta ? layerMeta.visible : true;
 
     let material = materialByColor.get(activeSwatch);
@@ -357,9 +428,33 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     const voxel = new THREE.Mesh(voxelGeometry, material);
     voxel.position.copy(snappedCenter);
     voxel.userData.layerId = activeLayerId;
+    voxel.userData.swatch = activeSwatch;
     layerGroup.add(voxel);
     voxelByKey.set(key, voxel);
     recordVoxelPlaced(activeLayerId, activeSwatch);
+    return true;
+  }
+
+  function removeVoxel(centerPosition) {
+    const snappedCenter = snapCenter(centerPosition.clone());
+    if (!isInsideBounds(snappedCenter, gridHalf) || snappedCenter.y < 0.5) {
+      return false;
+    }
+
+    const { activeLayerId } = getState();
+    const key = toVoxelKey(activeLayerId, snappedCenter);
+    const voxel = voxelByKey.get(key);
+    if (!voxel) {
+      return false;
+    }
+
+    const swatch = voxel.userData?.swatch;
+    voxel.parent?.remove(voxel);
+    voxelByKey.delete(key);
+    if (swatch) {
+      recordVoxelRemoved(activeLayerId, swatch);
+    }
+    return true;
   }
 
   function pickCellOnPlane(event, normal, anchor) {
@@ -748,6 +843,14 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     }
   }
 
+  function eraseBrushLine(fromCenter, toCenter, normal) {
+    const settings = getToolSettings("erase");
+    const centers = getLineCenters(fromCenter, toCenter);
+    for (const center of centers) {
+      eraseDrawBrush(center, normal, settings.drawSize);
+    }
+  }
+
   function placeDrawBrush(
     center,
     normal,
@@ -763,6 +866,25 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
         setAxisValue(point, axes.axisA, getAxisValue(index, axes.axisA) + a);
         setAxisValue(point, axes.axisB, getAxisValue(index, axes.axisB) + b);
         placeVoxel(indexToCenter(point));
+      }
+    }
+  }
+
+  function eraseDrawBrush(
+    center,
+    normal,
+    size = getToolSettings("erase").drawSize,
+  ) {
+    const axes = getAxesForNormal(normal);
+    const index = centerToIndex(center);
+    const [minOffset, maxOffset] = getOffsetRange(size);
+
+    for (let a = minOffset; a <= maxOffset; a += 1) {
+      for (let b = minOffset; b <= maxOffset; b += 1) {
+        const point = { ...index };
+        setAxisValue(point, axes.axisA, getAxisValue(index, axes.axisA) + a);
+        setAxisValue(point, axes.axisB, getAxisValue(index, axes.axisB) + b);
+        removeVoxel(indexToCenter(point));
       }
     }
   }
@@ -814,12 +936,28 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
           TOOL_DEFAULTS.shapeOriginCenter,
         ),
       ),
+      shapeErase: Boolean(
+        getToolSetting(
+          state.toolSettings,
+          toolId,
+          "shapeErase",
+          TOOL_DEFAULTS.shapeErase,
+        ),
+      ),
     };
   }
 
   function commitShapePreview() {
+    const settings = getToolSettings(lineTool.toolId);
+    const shouldErase = isShapeTool(lineTool.toolId) && settings.shapeErase;
+    const shouldReplace = isShapeTool(lineTool.toolId) && !shouldErase;
+
     for (const center of lineTool.previewCenters) {
-      placeVoxel(center);
+      if (shouldErase) {
+        removeVoxel(center);
+      } else {
+        placeVoxel(center, { replaceExisting: shouldReplace });
+      }
     }
     cancelShapeTool();
   }

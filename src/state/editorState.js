@@ -76,6 +76,11 @@ export function updateState(patch) {
     delete patch.shapeOriginCenter;
   }
 
+  if (patch.shapeErase != null) {
+    activeToolPatch.shapeErase = Boolean(patch.shapeErase);
+    delete patch.shapeErase;
+  }
+
   if (Object.keys(activeToolPatch).length > 0) {
     patch.toolSettings = {
       ...state.toolSettings,
@@ -170,6 +175,29 @@ export function recordVoxelPlaced(layerId, swatch) {
   emit();
 }
 
+export function recordVoxelRemoved(layerId, swatch) {
+  const layerCounts = state.layerColorCounts[layerId] ?? {};
+  const current = layerCounts[swatch] ?? 0;
+  if (current <= 0) {
+    return;
+  }
+
+  const nextLayerCounts = { ...layerCounts };
+  const nextValue = current - 1;
+  if (nextValue === 0) {
+    delete nextLayerCounts[swatch];
+  } else {
+    nextLayerCounts[swatch] = nextValue;
+  }
+
+  state.layerColorCounts = {
+    ...state.layerColorCounts,
+    [layerId]: nextLayerCounts,
+  };
+
+  emit();
+}
+
 export function getActiveLayer() {
   return (
     state.layers.find((layer) => layer.id === state.activeLayerId) ??
@@ -228,6 +256,10 @@ function sanitizeToolSettings(toolSettings) {
 
     if (settings.shapeOriginCenter != null) {
       next[toolId].shapeOriginCenter = Boolean(settings.shapeOriginCenter);
+    }
+
+    if (settings.shapeErase != null) {
+      next[toolId].shapeErase = Boolean(settings.shapeErase);
     }
   }
 

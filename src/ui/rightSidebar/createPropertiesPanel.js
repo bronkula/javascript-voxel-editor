@@ -17,7 +17,6 @@ export function createPropertiesPanel({ getState, updateState, subscribe }) {
   const sync = () => {
     const state = getState();
     const activeTool = state.activeTool;
-    const activeSettings = state.toolSettings?.[activeTool] ?? {};
     controlsRoot.innerHTML = "";
 
     if (activeTool === "draw") {
@@ -58,24 +57,49 @@ export function createPropertiesPanel({ getState, updateState, subscribe }) {
       controlsRoot.appendChild(
         createToggleControl({
           label: "Filled",
-          checked: activeSettings.shapeFilled ?? TOOL_DEFAULTS.shapeFilled,
+          checked: getToolSetting(
+            state.toolSettings,
+            activeTool,
+            "shapeFilled",
+            TOOL_DEFAULTS.shapeFilled,
+          ),
           onInput: (checked) => updateState({ shapeFilled: checked }),
         }),
       );
       controlsRoot.appendChild(
         createToggleControl({
           label: "Locked Aspect Ratio",
-          checked:
-            activeSettings.shapeLockAspect ?? TOOL_DEFAULTS.shapeLockAspect,
+          checked: getToolSetting(
+            state.toolSettings,
+            activeTool,
+            "shapeLockAspect",
+            TOOL_DEFAULTS.shapeLockAspect,
+          ),
           onInput: (checked) => updateState({ shapeLockAspect: checked }),
         }),
       );
       controlsRoot.appendChild(
         createToggleControl({
           label: "Origin At Center",
-          checked:
-            activeSettings.shapeOriginCenter ?? TOOL_DEFAULTS.shapeOriginCenter,
+          checked: getToolSetting(
+            state.toolSettings,
+            activeTool,
+            "shapeOriginCenter",
+            TOOL_DEFAULTS.shapeOriginCenter,
+          ),
           onInput: (checked) => updateState({ shapeOriginCenter: checked }),
+        }),
+      );
+      controlsRoot.appendChild(
+        createToggleControl({
+          label: "Erase Shape",
+          checked: getToolSetting(
+            state.toolSettings,
+            activeTool,
+            "shapeErase",
+            TOOL_DEFAULTS.shapeErase,
+          ),
+          onInput: (checked) => updateState({ shapeErase: checked }),
         }),
       );
     }
@@ -121,7 +145,7 @@ function createNumberControl({ label, value, min, max, onInput }) {
   number.value = String(value);
 
   const syncValue = (next) => {
-    const clamped = clampInteger(next, min, max);
+    const clamped = clampInteger(Number(next), min, max);
     slider.value = String(clamped);
     number.value = String(clamped);
     onInput(clamped);
@@ -129,8 +153,7 @@ function createNumberControl({ label, value, min, max, onInput }) {
 
   slider.addEventListener("input", () => {
     const next = Number(slider.value);
-    number.value = slider.value;
-    onInput(next);
+    syncValue(next);
   });
 
   number.addEventListener("change", () => {

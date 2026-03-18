@@ -26,6 +26,7 @@ export const TOOL_DEFAULTS = {
   shapeFilled: true,
   shapeLockAspect: true,
   shapeOriginCenter: false,
+  shapeErase: false,
 };
 
 export const TOOL_SETTINGS_DEFAULTS = {
@@ -39,21 +40,25 @@ export const TOOL_SETTINGS_DEFAULTS = {
     shapeFilled: TOOL_DEFAULTS.shapeFilled,
     shapeLockAspect: TOOL_DEFAULTS.shapeLockAspect,
     shapeOriginCenter: TOOL_DEFAULTS.shapeOriginCenter,
+    shapeErase: TOOL_DEFAULTS.shapeErase,
   },
   circle: {
     shapeFilled: TOOL_DEFAULTS.shapeFilled,
     shapeLockAspect: TOOL_DEFAULTS.shapeLockAspect,
     shapeOriginCenter: TOOL_DEFAULTS.shapeOriginCenter,
+    shapeErase: TOOL_DEFAULTS.shapeErase,
   },
   cube: {
     shapeFilled: TOOL_DEFAULTS.shapeFilled,
     shapeLockAspect: TOOL_DEFAULTS.shapeLockAspect,
     shapeOriginCenter: TOOL_DEFAULTS.shapeOriginCenter,
+    shapeErase: TOOL_DEFAULTS.shapeErase,
   },
   sphere: {
     shapeFilled: TOOL_DEFAULTS.shapeFilled,
     shapeLockAspect: TOOL_DEFAULTS.shapeLockAspect,
     shapeOriginCenter: TOOL_DEFAULTS.shapeOriginCenter,
+    shapeErase: TOOL_DEFAULTS.shapeErase,
   },
 };
 
