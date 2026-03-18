@@ -85,10 +85,13 @@ export function createViewport(container) {
   const onPointerMove = (event) => voxelWorld.onPointerMove(event);
   const onPointerLeave = () => voxelWorld.onPointerLeave();
   const onPointerDown = (event) => voxelWorld.onPointerDown(event);
+  const onPointerUp = (event) => voxelWorld.onPointerUp(event);
 
   renderer.domElement.addEventListener("pointermove", onPointerMove);
   renderer.domElement.addEventListener("pointerleave", onPointerLeave);
   renderer.domElement.addEventListener("pointerdown", onPointerDown);
+  renderer.domElement.addEventListener("pointerup", onPointerUp);
+  renderer.domElement.addEventListener("pointercancel", onPointerUp);
 
   const onResize = () => {
     const width = container.clientWidth;
@@ -119,6 +122,8 @@ export function createViewport(container) {
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
       renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
+      renderer.domElement.removeEventListener("pointerup", onPointerUp);
+      renderer.domElement.removeEventListener("pointercancel", onPointerUp);
       resizeObserver.disconnect();
       controls.dispose();
       viewCube.dispose();

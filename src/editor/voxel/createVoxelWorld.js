@@ -30,6 +30,16 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
   const pointer = new THREE.Vector2();
   const gridPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const hitPoint = new THREE.Vector3();
+  const lockedPlane = new THREE.Plane();
+
+  const dragDraw = {
+    isDrawing: false,
+    pointerId: null,
+    normal: null,
+    anchor: null,
+    startCell: null,
+    lastCell: null,
+  };
 
   const unsubscribe = subscribe(() => {
     syncLayerGroupsFromState();
@@ -37,6 +47,26 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
   syncLayerGroupsFromState();
 
   function onPointerMove(event) {
+    if (dragDraw.isDrawing) {
+      const currentCell = pickCellOnLockedPlane(event);
+      if (!currentCell) {
+        return;
+      }
+
+      hoverMarker.visible = true;
+      hoverMarker.material.color.set(getState().activeSwatch);
+      hoverMarker.position.copy(currentCell.clone().add(dragDraw.normal.clone().multiplyScalar(0.01)));
+      hoverMarker.quaternion.setFromUnitVectors(AXIS_Z, dragDraw.normal);
+
+      if (event.shiftKey) {
+        drawLine(dragDraw.startCell, currentCell);
+      } else {
+        drawLine(dragDraw.lastCell, currentCell);
+        dragDraw.lastCell = currentCell;
+      }
+      return;
+    }
+
     const placement = pickPlacement(event);
     if (!placement) {
       hoverMarker.visible = false;
@@ -54,12 +84,48 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
   }
 
   function onPointerDown(event) {
+    if (getState().activeTool !== "draw") {
+      return;
+    }
+
     const placement = pickPlacement(event);
     if (!placement) {
       return;
     }
 
     placeVoxel(placement.placePosition);
+
+    dragDraw.isDrawing = true;
+    dragDraw.pointerId = event.pointerId;
+    dragDraw.normal = placement.normal.clone();
+    dragDraw.anchor = placement.placePosition.clone();
+    dragDraw.startCell = placement.placePosition.clone();
+    dragDraw.lastCell = placement.placePosition.clone();
+
+    if (domElement.setPointerCapture) {
+      domElement.setPointerCapture(event.pointerId);
+    }
+  }
+
+  function onPointerUp(event) {
+    if (!dragDraw.isDrawing) {
+      return;
+    }
+
+    if (
+      domElement.hasPointerCapture &&
+      dragDraw.pointerId != null &&
+      domElement.hasPointerCapture(dragDraw.pointerId)
+    ) {
+      domElement.releasePointerCapture(dragDraw.pointerId);
+    }
+
+    dragDraw.isDrawing = false;
+    dragDraw.pointerId = null;
+    dragDraw.normal = null;
+    dragDraw.anchor = null;
+    dragDraw.startCell = null;
+    dragDraw.lastCell = null;
   }
 
   function pickPlacement(event) {
@@ -152,6 +218,75 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     recordVoxelPlaced(activeLayerId, activeSwatch);
   }
 
+  function pickCellOnLockedPlane(event) {
+    if (!dragDraw.normal || !dragDraw.anchor) {
+      return null;
+    }
+
+    const rect = domElement.getBoundingClientRect();
+    pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+    raycaster.setFromCamera(pointer, camera);
+    lockedPlane.setFromNormalAndCoplanarPoint(dragDraw.normal, dragDraw.anchor);
+
+    const hit = raycaster.ray.intersectPlane(lockedPlane, hitPoint);
+    if (!hit) {
+      return null;
+    }
+
+    const snapped = snapPointToPlaneGrid(hitPoint.clone(), dragDraw.normal, dragDraw.anchor);
+    if (!isInsideBounds(snapped, gridHalf) || snapped.y < 0.5) {
+      return null;
+    }
+
+    return snapped;
+  }
+
+  function snapPointToPlaneGrid(point, normal, anchor) {
+    const snapped = point.clone();
+    if (Math.abs(normal.x) > 0.5) {
+      snapped.x = anchor.x;
+      snapped.y = Math.round(snapped.y - 0.5) + 0.5;
+      snapped.z = Math.round(snapped.z - 0.5) + 0.5;
+      return snapped;
+    }
+
+    if (Math.abs(normal.y) > 0.5) {
+      snapped.y = anchor.y;
+      snapped.x = Math.round(snapped.x - 0.5) + 0.5;
+      snapped.z = Math.round(snapped.z - 0.5) + 0.5;
+      return snapped;
+    }
+
+    snapped.z = anchor.z;
+    snapped.x = Math.round(snapped.x - 0.5) + 0.5;
+    snapped.y = Math.round(snapped.y - 0.5) + 0.5;
+    return snapped;
+  }
+
+  function drawLine(fromCenter, toCenter) {
+    const from = centerToIndex(fromCenter);
+    const to = centerToIndex(toCenter);
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const dz = to.z - from.z;
+    const steps = Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz));
+
+    if (steps === 0) {
+      placeVoxel(fromCenter);
+      return;
+    }
+
+    for (let i = 0; i <= steps; i += 1) {
+      const t = i / steps;
+      const x = Math.round(from.x + dx * t);
+      const y = Math.round(from.y + dy * t);
+      const z = Math.round(from.z + dz * t);
+      placeVoxel(indexToCenter({ x, y, z }));
+    }
+  }
+
   function syncLayerGroupsFromState() {
     const state = getState();
     const allowedIds = new Set(state.layers.map((layer) => layer.id));
@@ -180,6 +315,7 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
     onPointerMove,
     onPointerLeave,
     onPointerDown,
+    onPointerUp,
     dispose: () => {
       unsubscribe();
       hoverMarker.geometry.dispose();
@@ -188,6 +324,18 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
       materialByColor.forEach((material) => material.dispose());
     },
   };
+}
+
+function centerToIndex(position) {
+  return {
+    x: Math.round(position.x - 0.5),
+    y: Math.round(position.y - 0.5),
+    z: Math.round(position.z - 0.5),
+  };
+}
+
+function indexToCenter(index) {
+  return new THREE.Vector3(index.x + 0.5, index.y + 0.5, index.z + 0.5);
 }
 
 function toVoxelKey(layer, position) {
