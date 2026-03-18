@@ -197,6 +197,41 @@ body {
   border-radius: 0;
   background: transparent;
   border: 0;
+  transition: filter 120ms ease, transform 120ms ease;
+}
+
+.view-cube[data-mode="rotate"] {
+  cursor: grab;
+  filter: drop-shadow(0 0 8px rgba(244, 201, 93, 0.5));
+}
+
+.view-cube[data-mode="translate"] {
+  cursor: move;
+  filter: drop-shadow(0 0 8px rgba(58, 134, 255, 0.5));
+}
+
+.view-cube[data-mode="scale"] {
+  cursor: ns-resize;
+  filter: drop-shadow(0 0 8px rgba(46, 196, 182, 0.5));
+}
+
+.view-cube.is-dragging {
+  transform: scale(1.03);
+}
+
+.view-cube.is-dragging[data-mode="rotate"] {
+  cursor: grabbing;
+  filter: drop-shadow(0 0 14px rgba(244, 201, 93, 0.75));
+}
+
+.view-cube.is-dragging[data-mode="translate"] {
+  cursor: grabbing;
+  filter: drop-shadow(0 0 14px rgba(58, 134, 255, 0.75));
+}
+
+.view-cube.is-dragging[data-mode="scale"] {
+  cursor: ns-resize;
+  filter: drop-shadow(0 0 14px rgba(46, 196, 182, 0.75));
 }
 
 .viewport-overlay-controls {

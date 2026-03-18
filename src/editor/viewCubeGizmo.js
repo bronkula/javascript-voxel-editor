@@ -85,6 +85,7 @@ export function createViewCubeGizmo({
 
     if (!drag.isDragging && Math.hypot(totalX, totalY) > 3) {
       drag.isDragging = true;
+      syncInteractionVisuals();
     }
 
     if (drag.isDragging) {
@@ -125,15 +126,24 @@ export function createViewCubeGizmo({
     drag.isDown = false;
     drag.isDragging = false;
     drag.normalWorld = null;
+    syncInteractionVisuals();
   };
 
   element.addEventListener("pointerup", releasePointer);
   element.addEventListener("pointercancel", releasePointer);
 
   function syncFromMainCamera() {
+    syncInteractionVisuals();
     cube.quaternion.copy(camera.quaternion).invert();
     cubeRenderer.render(cubeScene, cubeCamera);
   }
+
+  function syncInteractionVisuals() {
+    element.dataset.mode = getMode();
+    element.classList.toggle("is-dragging", drag.isDragging);
+  }
+
+  syncInteractionVisuals();
 
   return {
     element,
