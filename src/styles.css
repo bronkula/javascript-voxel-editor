@@ -193,13 +193,9 @@ body {
 .view-cube {
   width: 108px;
   height: 108px;
-  border-radius: 12px;
-  background: radial-gradient(
-    circle at top left,
-    rgba(255, 255, 255, 0.24),
-    rgba(8, 11, 16, 0.08)
-  );
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 0;
+  background: transparent;
+  border: 0;
 }
 
 .viewport-overlay-controls {

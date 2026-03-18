@@ -15,6 +15,18 @@ export function createViewCubeGizmo({ camera, controls, size = 108 }) {
   ]);
   cubeScene.add(cube);
 
+  const faceLabels = [
+    createFaceLabel("Right", new THREE.Vector3(0.68, 0, 0)),
+    createFaceLabel("Left", new THREE.Vector3(-0.68, 0, 0)),
+    createFaceLabel("Top", new THREE.Vector3(0, 0.68, 0)),
+    createFaceLabel("Bottom", new THREE.Vector3(0, -0.68, 0)),
+    createFaceLabel("Front", new THREE.Vector3(0, 0, 0.68)),
+    createFaceLabel("Back", new THREE.Vector3(0, 0, -0.68)),
+  ];
+  for (const { sprite } of faceLabels) {
+    cube.add(sprite);
+  }
+
   const edges = new THREE.LineSegments(
     new THREE.EdgesGeometry(cube.geometry),
     new THREE.LineBasicMaterial({ color: 0x121418 }),
@@ -64,9 +76,51 @@ export function createViewCubeGizmo({ camera, controls, size = 108 }) {
     dispose: () => {
       cube.geometry.dispose();
       cube.material.forEach((material) => material.dispose());
+      for (const label of faceLabels) {
+        label.dispose();
+      }
       edges.geometry.dispose();
       edges.material.dispose();
       cubeRenderer.dispose();
+    },
+  };
+}
+
+function createFaceLabel(text, position) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 64;
+
+  const context = canvas.getContext("2d");
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = "rgba(15, 18, 24, 0.7)";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.strokeStyle = "rgba(255, 255, 255, 0.5)";
+  context.lineWidth = 3;
+  context.strokeRect(1.5, 1.5, canvas.width - 3, canvas.height - 3);
+  context.fillStyle = "#f6f8fc";
+  context.font = "600 26px Space Grotesk";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText(text, canvas.width / 2, canvas.height / 2);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+  const material = new THREE.SpriteMaterial({
+    map: texture,
+    transparent: true,
+    depthWrite: false,
+  });
+
+  const sprite = new THREE.Sprite(material);
+  sprite.position.copy(position);
+  sprite.scale.set(0.48, 0.24, 1);
+
+  return {
+    sprite,
+    dispose: () => {
+      texture.dispose();
+      material.dispose();
     },
   };
 }
