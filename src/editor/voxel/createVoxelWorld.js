@@ -290,9 +290,10 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
 
     raycaster.setFromCamera(pointer, camera);
 
+    const state = getState();
     const voxelHits = raycaster.intersectObjects(voxelRoot.children, true);
-    if (voxelHits.length > 0) {
-      const hit = voxelHits[0];
+    const hit = findFirstInteractableVoxelHit(voxelHits, state.layers);
+    if (hit) {
       const normal = snapNormal(
         hit.face.normal.clone().transformDirection(hit.object.matrixWorld),
       );
@@ -353,12 +354,13 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
 
     raycaster.setFromCamera(pointer, camera);
 
+    const state = getState();
     const voxelHits = raycaster.intersectObjects(voxelRoot.children, true);
-    if (voxelHits.length === 0) {
+    const hit = findFirstInteractableVoxelHit(voxelHits, state.layers);
+    if (!hit) {
       return null;
     }
 
-    const hit = voxelHits[0];
     const normal = snapNormal(
       hit.face.normal.clone().transformDirection(hit.object.matrixWorld),
     );
@@ -1054,6 +1056,26 @@ function layerOpacity(visibility) {
   }
 
   return 1;
+}
+
+function findFirstInteractableVoxelHit(hits, layers) {
+  for (const hit of hits) {
+    const layerId = hit.object?.userData?.layerId;
+    if (!layerId) {
+      continue;
+    }
+
+    if (isLayerInteractable(layerId, layers)) {
+      return hit;
+    }
+  }
+
+  return null;
+}
+
+function isLayerInteractable(layerId, layers) {
+  const layer = layers.find((item) => item.id === layerId);
+  return getLayerVisibility(layer) !== "hidden";
 }
 
 function planeLockToNormal(planeLock) {
