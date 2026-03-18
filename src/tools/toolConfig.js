@@ -2,7 +2,7 @@ export const TOOL_DEFINITIONS = [
   { id: "draw", label: "Draw" },
   { id: "erase", label: "Erase" },
   { id: "line", label: "Line" },
-  { id: "square", label: "Square" },
+  { id: "square", label: "Rectangle" },
   { id: "circle", label: "Circle" },
   { id: "fill", label: "Fill" },
   { id: "cube", label: "Cube" },
@@ -38,7 +38,7 @@ export const TOOL_SETTINGS_DEFAULTS = {
   },
   square: {
     shapeFilled: TOOL_DEFAULTS.shapeFilled,
-    shapeLockAspect: TOOL_DEFAULTS.shapeLockAspect,
+    shapeLockAspect: false,
     shapeOriginCenter: TOOL_DEFAULTS.shapeOriginCenter,
     shapeErase: TOOL_DEFAULTS.shapeErase,
   },
