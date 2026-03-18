@@ -5,7 +5,7 @@ export function createPropertiesPanel(getState) {
   const rows = [
     ["Mode", () => getState().transformMode],
     ["Tool", () => getState().activeTool],
-    ["Layer", () => getState().activeLayer],
+    ["Layer", () => getActiveLayerName(getState())],
   ];
 
   for (const [label, value] of rows) {
@@ -27,11 +27,16 @@ export function createPropertiesPanel(getState) {
   const sync = () => {
     container.querySelector('[data-property="mode"]').textContent = getState().transformMode;
     container.querySelector('[data-property="tool"]').textContent = getState().activeTool;
-    container.querySelector('[data-property="layer"]').textContent = getState().activeLayer;
+    container.querySelector('[data-property="layer"]').textContent = getActiveLayerName(getState());
   };
 
   sync();
   window.addEventListener("editor-state-changed", sync);
 
   return container;
+}
+
+function getActiveLayerName(state) {
+  const active = state.layers.find((layer) => layer.id === state.activeLayerId);
+  return active ? active.name : "None";
 }

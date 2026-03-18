@@ -1,5 +1,6 @@
 import {
   addLayer,
+  getActiveLayer,
   getState,
   removeLayer,
   setActiveLayer,
@@ -20,6 +21,7 @@ export function createRightSidebar() {
   sidebar.appendChild(
     createLayersPanel({
       getState,
+      getActiveLayer,
       subscribe,
       addLayer,
       setActiveLayer,

@@ -1,19 +1,21 @@
 const listeners = new Set();
 
 const initialLayer = {
+  id: "layer-1",
   name: "Layer 1",
   visible: true,
 };
 
 const state = {
   activeTool: "draw",
-  activeLayer: initialLayer.name,
+  activeLayerId: initialLayer.id,
   activeSwatch: "#c7b07a",
   transformMode: "rotate",
   layers: [initialLayer],
   layerColorCounts: {
-    [initialLayer.name]: {},
+    [initialLayer.id]: {},
   },
+  layerIdCounter: 2,
 };
 
 export function getState() {
@@ -21,6 +23,15 @@ export function getState() {
 }
 
 export function updateState(patch) {
+  if (typeof patch.activeLayer === "string" && patch.activeLayerId == null) {
+    const layer = state.layers.find((item) => item.name === patch.activeLayer);
+    patch.activeLayerId = layer ? layer.id : state.activeLayerId;
+  }
+
+  if (patch.activeLayer != null) {
+    delete patch.activeLayer;
+  }
+
   Object.assign(state, patch);
   emit();
 }
@@ -30,70 +41,80 @@ export function subscribe(listener) {
   return () => listeners.delete(listener);
 }
 
-export function setActiveLayer(layerName) {
-  if (!state.layers.some((layer) => layer.name === layerName)) {
+export function setActiveLayer(layerId) {
+  if (!state.layers.some((layer) => layer.id === layerId)) {
     return;
   }
 
-  state.activeLayer = layerName;
+  state.activeLayerId = layerId;
   emit();
 }
 
 export function addLayer() {
+  const layerId = `layer-${state.layerIdCounter}`;
+  state.layerIdCounter += 1;
   const layerName = nextLayerName(state.layers);
-  state.layers = [...state.layers, { name: layerName, visible: true }];
+  state.layers = [...state.layers, { id: layerId, name: layerName, visible: true }];
   state.layerColorCounts = {
     ...state.layerColorCounts,
-    [layerName]: {},
+    [layerId]: {},
   };
-  state.activeLayer = layerName;
+  state.activeLayerId = layerId;
   emit();
-  return layerName;
+  return layerId;
 }
 
-export function removeLayer(layerName) {
+export function removeLayer(layerId) {
   if (state.layers.length <= 1) {
     return false;
   }
 
-  if (!state.layers.some((layer) => layer.name === layerName)) {
+  if (!state.layers.some((layer) => layer.id === layerId)) {
     return false;
   }
 
-  state.layers = state.layers.filter((layer) => layer.name !== layerName);
+  state.layers = state.layers.filter((layer) => layer.id !== layerId);
 
   const nextCounts = { ...state.layerColorCounts };
-  delete nextCounts[layerName];
+  delete nextCounts[layerId];
   state.layerColorCounts = nextCounts;
 
-  if (state.activeLayer === layerName) {
-    state.activeLayer = state.layers[0].name;
+  if (state.activeLayerId === layerId) {
+    state.activeLayerId = state.layers[0].id;
   }
 
   emit();
   return true;
 }
 
-export function toggleLayerVisibility(layerName) {
+export function toggleLayerVisibility(layerId) {
   state.layers = state.layers.map((layer) =>
-    layer.name === layerName ? { ...layer, visible: !layer.visible } : layer,
+    layer.id === layerId ? { ...layer, visible: !layer.visible } : layer,
   );
   emit();
 }
 
-export function recordVoxelPlaced(layerName, swatch) {
-  const layerCounts = state.layerColorCounts[layerName] ?? {};
+export function recordVoxelPlaced(layerId, swatch) {
+  const layerCounts = state.layerColorCounts[layerId] ?? {};
   const current = layerCounts[swatch] ?? 0;
 
   state.layerColorCounts = {
     ...state.layerColorCounts,
-    [layerName]: {
+    [layerId]: {
       ...layerCounts,
       [swatch]: current + 1,
     },
   };
 
   emit();
+}
+
+export function getActiveLayer() {
+  return (
+    state.layers.find((layer) => layer.id === state.activeLayerId) ??
+    state.layers[0] ??
+    null
+  );
 }
 
 function nextLayerName(layers) {

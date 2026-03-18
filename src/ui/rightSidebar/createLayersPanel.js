@@ -1,5 +1,6 @@
 export function createLayersPanel({
   getState,
+  getActiveLayer,
   subscribe,
   addLayer,
   setActiveLayer,
@@ -28,11 +29,13 @@ export function createLayersPanel({
   const render = () => {
     list.textContent = "";
     const state = getState();
+    const activeLayer = getActiveLayer();
     for (const layer of state.layers) {
       list.appendChild(
         createLayerRow({
           layer,
           state,
+          activeLayer,
           setActiveLayer,
           removeLayer,
           toggleLayerVisibility,
@@ -50,13 +53,14 @@ export function createLayersPanel({
 function createLayerRow({
   layer,
   state,
+  activeLayer,
   setActiveLayer,
   removeLayer,
   toggleLayerVisibility,
 }) {
   const row = document.createElement("div");
   row.className = "layer-row";
-  if (state.activeLayer === layer.name) {
+  if (activeLayer && activeLayer.id === layer.id) {
     row.classList.add("is-active");
   }
 
@@ -67,32 +71,60 @@ function createLayerRow({
   name.type = "button";
   name.className = "layer-name-button";
   name.textContent = layer.name;
-  name.addEventListener("click", () => setActiveLayer(layer.name));
+  name.addEventListener("click", () => setActiveLayer(layer.id));
 
   const actions = document.createElement("div");
   actions.className = "layer-actions";
 
   const toggle = document.createElement("button");
   toggle.type = "button";
-  toggle.className = "layer-mini-button";
-  toggle.textContent = layer.visible ? "Hide" : "Show";
+  toggle.className = "layer-mini-button layer-visibility-button";
   toggle.title = layer.visible ? "Hide Layer" : "Show Layer";
-  toggle.addEventListener("click", () => toggleLayerVisibility(layer.name));
+  toggle.setAttribute("aria-label", layer.visible ? "Hide Layer" : "Show Layer");
+  toggle.appendChild(createVisibilityIcon(layer.visible));
+  toggle.addEventListener("click", () => toggleLayerVisibility(layer.id));
 
   const remove = document.createElement("button");
   remove.type = "button";
   remove.className = "layer-mini-button layer-remove-button";
   remove.textContent = "-";
   remove.title = "Remove Layer";
-  remove.addEventListener("click", () => removeLayer(layer.name));
+  remove.addEventListener("click", () => removeLayer(layer.id));
 
   actions.append(toggle, remove);
   top.append(name, actions);
 
-  const palette = createLayerPalette(state.layerColorCounts[layer.name] ?? {});
+  const palette = createLayerPalette(state.layerColorCounts[layer.id] ?? {});
 
   row.append(top, palette);
   return row;
+}
+
+function createVisibilityIcon(isVisible) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.classList.add("layer-visibility-icon");
+
+  if (isVisible) {
+    const outer = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    outer.setAttribute(
+      "d",
+      "M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12zm10 3.5A3.5 3.5 0 1 0 12 8a3.5 3.5 0 0 0 0 7.5z",
+    );
+    outer.setAttribute("fill", "currentColor");
+    svg.appendChild(outer);
+  } else {
+    const eye = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    eye.setAttribute(
+      "d",
+      "M2 12s3.6-6 10-6c2.1 0 3.9.6 5.3 1.5l-1.5 1.5A8.2 8.2 0 0 0 12 8.5c-4 0-6.7 3.5-7.4 4.5.4.7 1.8 2.6 4 3.7l-1.5 1.5C4 16.7 2 12 2 12zm10 3.5a3.4 3.4 0 0 1-2.1-.7l4.9-4.9A3.5 3.5 0 0 1 12 15.5zm8.6 4.1-17-17L5 1l17 17-1.4 1.6z",
+    );
+    eye.setAttribute("fill", "currentColor");
+    svg.appendChild(eye);
+  }
+
+  return svg;
 }
 
 function createLayerPalette(colorCounts) {

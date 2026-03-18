@@ -118,20 +118,20 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
       return;
     }
 
-    const { activeLayer, activeSwatch } = getState();
-    const key = toVoxelKey(activeLayer, snappedCenter);
+    const { activeLayerId, activeSwatch } = getState();
+    const key = toVoxelKey(activeLayerId, snappedCenter);
     if (voxelByKey.has(key)) {
       return;
     }
 
-    let layerGroup = layerGroups.get(activeLayer);
+    let layerGroup = layerGroups.get(activeLayerId);
     if (!layerGroup) {
       layerGroup = new THREE.Group();
-      layerGroups.set(activeLayer, layerGroup);
+      layerGroups.set(activeLayerId, layerGroup);
       voxelRoot.add(layerGroup);
     }
 
-    const layerMeta = getState().layers.find((layer) => layer.name === activeLayer);
+    const layerMeta = getState().layers.find((layer) => layer.id === activeLayerId);
     layerGroup.visible = layerMeta ? layerMeta.visible : true;
 
     let material = materialByColor.get(activeSwatch);
@@ -146,30 +146,30 @@ export function createVoxelWorld({ scene, camera, domElement, gridHalf, getState
 
     const voxel = new THREE.Mesh(voxelGeometry, material);
     voxel.position.copy(snappedCenter);
-    voxel.userData.layer = activeLayer;
+    voxel.userData.layerId = activeLayerId;
     layerGroup.add(voxel);
     voxelByKey.set(key, voxel);
-    recordVoxelPlaced(activeLayer, activeSwatch);
+    recordVoxelPlaced(activeLayerId, activeSwatch);
   }
 
   function syncLayerGroupsFromState() {
     const state = getState();
-    const allowedNames = new Set(state.layers.map((layer) => layer.name));
+    const allowedIds = new Set(state.layers.map((layer) => layer.id));
 
-    for (const [name, group] of layerGroups.entries()) {
-      if (!allowedNames.has(name)) {
+    for (const [layerId, group] of layerGroups.entries()) {
+      if (!allowedIds.has(layerId)) {
         for (const [key, mesh] of voxelByKey.entries()) {
-          if (mesh.userData.layer === name) {
+          if (mesh.userData.layerId === layerId) {
             voxelByKey.delete(key);
           }
         }
         voxelRoot.remove(group);
-        layerGroups.delete(name);
+        layerGroups.delete(layerId);
       }
     }
 
     for (const layer of state.layers) {
-      const group = layerGroups.get(layer.name);
+      const group = layerGroups.get(layer.id);
       if (group) {
         group.visible = layer.visible;
       }

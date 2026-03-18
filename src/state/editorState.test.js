@@ -1,5 +1,13 @@
 import { describe, expect, test, vi } from "vitest";
-import { getState, subscribe, updateState } from "./editorState.js";
+import {
+  addLayer,
+  getState,
+  removeLayer,
+  setActiveLayer,
+  subscribe,
+  toggleLayerVisibility,
+  updateState,
+} from "./editorState.js";
 
 describe("editorState", () => {
   test("updateState applies patches", () => {
@@ -16,12 +24,38 @@ describe("editorState", () => {
     const listener = vi.fn();
     const off = subscribe(listener);
 
-    updateState({ activeLayer: "Layer 1" });
+    const firstLayer = getState().layers[0];
+    updateState({ activeLayer: firstLayer.name });
     expect(listener).toHaveBeenCalled();
 
     listener.mockClear();
     off();
-    updateState({ activeLayer: "Layer 1" });
+    updateState({ activeLayer: firstLayer.name });
     expect(listener).not.toHaveBeenCalled();
+  });
+
+  test("addLayer assigns stable IDs and activates new layer", () => {
+    const beforeCounter = getState().layerIdCounter;
+    const id = addLayer();
+
+    expect(id).toBe(`layer-${beforeCounter}`);
+    expect(getState().activeLayerId).toBe(id);
+    expect(getState().layers.some((layer) => layer.id === id)).toBe(true);
+  });
+
+  test("toggleLayerVisibility and removeLayer operate by layer id", () => {
+    const first = getState().layers[0];
+    const beforeVisible = first.visible;
+
+    toggleLayerVisibility(first.id);
+    const toggled = getState().layers.find((layer) => layer.id === first.id);
+    expect(toggled.visible).toBe(!beforeVisible);
+
+    const id = addLayer();
+    setActiveLayer(id);
+    const removed = removeLayer(id);
+
+    expect(removed).toBe(true);
+    expect(getState().layers.some((layer) => layer.id === id)).toBe(false);
   });
 });
