@@ -36,7 +36,7 @@ export function createVoxelWorld({
   const voxelGeometry = new THREE.BoxGeometry(1, 1, 1);
   const voxelEdgeGeometry = new THREE.EdgesGeometry(voxelGeometry);
   const voxelEdgeMaterial = new THREE.LineBasicMaterial({
-    color: 0x0f131a,
+    color: 0xe6edf7,
     transparent: true,
     opacity: 0.95,
     depthWrite: false,
