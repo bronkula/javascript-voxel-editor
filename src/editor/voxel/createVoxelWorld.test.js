@@ -26,7 +26,7 @@ function nearestHalf(value) {
 }
 
 describe("createVoxelWorld draw action", () => {
-  test("clicking the base grid places a 1x1x1 voxel at the snapped grid cell", () => {
+  test("clicking the base grid commits a 1x1x1 voxel on pointer up", () => {
     const snapshot = structuredClone(getState());
 
     const scene = new THREE.Scene();
@@ -70,6 +70,10 @@ describe("createVoxelWorld draw action", () => {
       clientY: 50,
       pointerId: 1,
     });
+
+    expect(voxelWorld.exportVoxelEntries()).toHaveLength(0);
+
+    voxelWorld.onPointerUp({ pointerId: 1 });
 
     const placed = [];
     scene.traverse((node) => {
@@ -234,7 +238,8 @@ describe("createVoxelWorld draw action", () => {
       shiftKey: false,
     });
 
-    expect(voxelWorld.exportVoxelEntries()).toHaveLength(1);
+    // Draw voxels are staged until pointer up commits the stroke.
+    expect(voxelWorld.exportVoxelEntries()).toHaveLength(0);
 
     voxelWorld.onPointerMove({
       ...edge,
@@ -242,9 +247,11 @@ describe("createVoxelWorld draw action", () => {
       shiftKey: false,
     });
 
-    expect(voxelWorld.exportVoxelEntries()).toHaveLength(2);
+    expect(voxelWorld.exportVoxelEntries()).toHaveLength(0);
 
     voxelWorld.onPointerUp({ pointerId: 3 });
+
+    expect(voxelWorld.exportVoxelEntries()).toHaveLength(2);
 
     voxelWorld.dispose();
     updateState(snapshot);

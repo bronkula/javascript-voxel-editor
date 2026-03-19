@@ -61,6 +61,9 @@ export function createVoxelWorld({
   const linePreviewRoot = new THREE.Group();
   scene.add(linePreviewRoot);
 
+  const drawPreviewRoot = new THREE.Group();
+  scene.add(drawPreviewRoot);
+
   const selectionPreviewRoot = new THREE.Group();
   scene.add(selectionPreviewRoot);
 
@@ -78,6 +81,8 @@ export function createVoxelWorld({
     depthWrite: false,
   });
 
+  const drawPreviewMaterialByLayerColor = new Map();
+
   const interactionPlane = new THREE.GridHelper(
     gridHalf * 2,
     gridHalf * 2,
@@ -92,6 +97,7 @@ export function createVoxelWorld({
   const voxelByKey = new Map();
   const materialByLayerColor = new Map();
   const selectedCentersByKey = new Map();
+  const stagedDrawByKey = new Map();
 
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
@@ -102,11 +108,14 @@ export function createVoxelWorld({
   const dragDraw = {
     isDrawing: false,
     mode: null,
+    historyBatchActive: false,
     pointerId: null,
     normal: null,
     anchor: null,
     startCell: null,
     lastCell: null,
+    layerId: null,
+    swatch: null,
   };
 
   const lineTool = {
@@ -186,7 +195,13 @@ export function createVoxelWorld({
         } else if (dragDraw.mode === "selectDraw") {
           selectBrushLine(dragDraw.startCell, currentCell, dragDraw.normal);
         } else {
-          drawBrushLine(dragDraw.startCell, currentCell, dragDraw.normal);
+          stageDrawBrushLine(
+            dragDraw.startCell,
+            currentCell,
+            dragDraw.normal,
+            dragDraw.layerId,
+            dragDraw.swatch,
+          );
         }
       } else {
         if (dragDraw.mode === "erase") {
@@ -194,7 +209,13 @@ export function createVoxelWorld({
         } else if (dragDraw.mode === "selectDraw") {
           selectBrushLine(dragDraw.lastCell, currentCell, dragDraw.normal);
         } else {
-          drawBrushLine(dragDraw.lastCell, currentCell, dragDraw.normal);
+          stageDrawBrushLine(
+            dragDraw.lastCell,
+            currentCell,
+            dragDraw.normal,
+            dragDraw.layerId,
+            dragDraw.swatch,
+          );
         }
         dragDraw.lastCell = currentCell;
       }
@@ -302,12 +323,22 @@ export function createVoxelWorld({
       return;
     }
 
+    if (activeTool === "draw") {
+      beginDrawHistoryBatch();
+    }
+
     if (activeTool === "erase") {
       eraseDrawBrush(placement.placePosition, placement.normal);
     } else if (activeTool === "selectDraw") {
       selectDrawBrush(placement.placePosition, placement.normal);
     } else {
-      placeDrawBrush(placement.placePosition, placement.normal);
+      stageDrawBrush(
+        placement.placePosition,
+        placement.normal,
+        getToolSettings("draw").drawSize,
+        getState().activeLayerId,
+        getState().activeSwatch,
+      );
     }
 
     dragDraw.isDrawing = true;
@@ -320,6 +351,8 @@ export function createVoxelWorld({
     }
     dragDraw.startCell = placement.placePosition.clone();
     dragDraw.lastCell = placement.placePosition.clone();
+    dragDraw.layerId = getState().activeLayerId;
+    dragDraw.swatch = getState().activeSwatch;
 
     if (domElement.setPointerCapture) {
       domElement.setPointerCapture(event.pointerId);
@@ -343,18 +376,47 @@ export function createVoxelWorld({
       domElement.releasePointerCapture(dragDraw.pointerId);
     }
 
+    if (dragDraw.mode === "draw") {
+      commitStagedDraw();
+      endDrawHistoryBatch();
+    }
+
     dragDraw.isDrawing = false;
     dragDraw.mode = null;
+    dragDraw.historyBatchActive = false;
     dragDraw.pointerId = null;
     dragDraw.normal = null;
     dragDraw.anchor = null;
     dragDraw.startCell = null;
     dragDraw.lastCell = null;
+    dragDraw.layerId = null;
+    dragDraw.swatch = null;
     hideInteractionPlane();
   }
 
   function cancelPointerInteractions() {
     endDragDrawing();
+  }
+
+  function beginDrawHistoryBatch() {
+    if (dragDraw.historyBatchActive) {
+      return;
+    }
+
+    dragDraw.historyBatchActive = true;
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("history-batch-start"));
+    }
+  }
+
+  function endDrawHistoryBatch() {
+    if (!dragDraw.historyBatchActive) {
+      return;
+    }
+
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("history-batch-end"));
+    }
   }
 
   function handleEscape() {
@@ -1130,6 +1192,20 @@ export function createVoxelWorld({
     }
   }
 
+  function stageDrawBrushLine(
+    fromCenter,
+    toCenter,
+    normal,
+    layerId,
+    swatch,
+  ) {
+    const settings = getToolSettings("draw");
+    const centers = getLineCenters(fromCenter, toCenter);
+    for (const center of centers) {
+      stageDrawBrush(center, normal, settings.drawSize, layerId, swatch);
+    }
+  }
+
   function eraseBrushLine(fromCenter, toCenter, normal) {
     const settings = getToolSettings("erase");
     const centers = getLineCenters(fromCenter, toCenter);
@@ -1163,6 +1239,68 @@ export function createVoxelWorld({
         placeVoxel(indexToCenter(point));
       }
     }
+  }
+
+  function stageDrawBrush(center, normal, size, layerId, swatch) {
+    const axes = getAxesForNormal(normal);
+    const index = centerToIndex(center);
+    const [minOffset, maxOffset] = getOffsetRange(size);
+
+    for (let a = minOffset; a <= maxOffset; a += 1) {
+      for (let b = minOffset; b <= maxOffset; b += 1) {
+        const point = { ...index };
+        setAxisValue(point, axes.axisA, getAxisValue(index, axes.axisA) + a);
+        setAxisValue(point, axes.axisB, getAxisValue(index, axes.axisB) + b);
+        const voxelCenter = indexToCenter(point);
+        if (!isInsideBounds(voxelCenter, gridHalf)) {
+          continue;
+        }
+
+        const key = toVoxelKey(layerId, voxelCenter);
+        if (stagedDrawByKey.has(key)) {
+          continue;
+        }
+
+        stagedDrawByKey.set(key, {
+          layerId,
+          swatch,
+          center: voxelCenter.clone(),
+        });
+
+        const previewVoxel = new THREE.Mesh(
+          voxelGeometry,
+          getOrCreateDrawPreviewMaterial(layerId, swatch),
+        );
+        previewVoxel.position.copy(voxelCenter);
+        previewVoxel.userData.stagedKey = key;
+        drawPreviewRoot.add(previewVoxel);
+      }
+    }
+  }
+
+  function commitStagedDraw() {
+    if (stagedDrawByKey.size === 0) {
+      clearStagedDraw();
+      return;
+    }
+
+    for (const staged of stagedDrawByKey.values()) {
+      upsertVoxel({
+        layerId: staged.layerId,
+        swatch: staged.swatch,
+        center: staged.center,
+        replaceExisting: false,
+        recordChanges: true,
+      });
+    }
+
+    clearStagedDraw();
+    syncLayerGroupsFromState();
+  }
+
+  function clearStagedDraw() {
+    stagedDrawByKey.clear();
+    drawPreviewRoot.clear();
   }
 
   function eraseDrawBrush(
@@ -1315,6 +1453,21 @@ export function createVoxelWorld({
         metalness: 0.05,
       });
       materialByLayerColor.set(materialKey, material);
+    }
+
+    return material;
+  }
+
+  function getOrCreateDrawPreviewMaterial(layerId, swatch) {
+    const materialKey = `${layerId}:${swatch}`;
+    let material = drawPreviewMaterialByLayerColor.get(materialKey);
+    if (!material) {
+      material = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(swatch),
+        roughness: 0.84,
+        metalness: 0.05,
+      });
+      drawPreviewMaterialByLayerColor.set(materialKey, material);
     }
 
     return material;
@@ -1485,6 +1638,8 @@ export function createVoxelWorld({
     getLayerColorCountsSnapshot,
     dispose: () => {
       cancelShapeTool();
+      clearStagedDraw();
+      endDrawHistoryBatch();
       unsubscribe();
       setBaseGridVisible(true);
       hoverMarker.geometry.dispose();
@@ -1500,6 +1655,7 @@ export function createVoxelWorld({
       }
       interactionPlane.geometry.dispose();
       materialByLayerColor.forEach((material) => material.dispose());
+      drawPreviewMaterialByLayerColor.forEach((material) => material.dispose());
     },
   };
 }

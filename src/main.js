@@ -3,11 +3,14 @@ import { createLeftSidebar } from "./ui/sidebarLeft.js";
 import { createRightSidebar } from "./ui/sidebarRight.js";
 import { createViewport } from "./editor/viewport.js";
 import { getState, subscribe, updateState } from "./state/editorState.js";
+import { createHistoryStack } from "./state/historyStack.js";
 import { createExportRequirementsModal } from "./ui/exportRequirementsModal.js";
 import {
   loadProjectSnapshot,
   saveProjectSnapshot,
 } from "./persistence/projectStorage.js";
+
+const HISTORY_LIMIT = 100;
 
 const app = document.querySelector("#app");
 
@@ -17,6 +20,18 @@ shell.className = "editor-shell";
 const topbar = document.createElement("header");
 topbar.className = "topbar";
 topbar.innerHTML = `
+  <div class="topbar-left">
+    <button class="ghost-button topbar-icon-button" type="button" data-action="undo" aria-label="Undo" title="Undo (Ctrl/Cmd+Z)">
+      <svg class="topbar-icon" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M6.9 2.3 2.4 6.8l4.5 4.5 1.1-1.1-2.6-2.6h4.3a3.7 3.7 0 1 1 0 7.4H6.8v-1.6h2.9a2.1 2.1 0 1 0 0-4.2H5.4L8 6.7 6.9 5.6 4.8 7.7 3.5 6.4l3.4-3.4-1-0.7z" fill="currentColor"/>
+      </svg>
+    </button>
+    <button class="ghost-button topbar-icon-button" type="button" data-action="redo" aria-label="Redo" title="Redo (Ctrl/Cmd+Shift+Z / Ctrl+Y)">
+      <svg class="topbar-icon" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M9.1 2.3 8 3l3.4 3.4-1.3 1.3-2.1-2.1 2.6 2.6H6.3a2.1 2.1 0 1 0 0 4.2h2.9V15H6.3a3.7 3.7 0 1 1 0-7.4h4.3L8 10.2l1.1 1.1 4.5-4.5-4.5-4.5z" fill="currentColor"/>
+      </svg>
+    </button>
+  </div>
   <div class="brand">Voxel Forge</div>
   <div class="topbar-actions">
     <span class="autosave-status" data-role="autosave-status">Not saved yet</span>
@@ -34,6 +49,10 @@ workspace.style.setProperty("--right-sidebar-width", "290px");
 const leftSidebar = createLeftSidebar();
 let viewportApi = null;
 let isRestoringProject = false;
+let isApplyingHistory = false;
+let isHistoryBatching = false;
+let historyBatchDirty = false;
+const history = createHistoryStack({ limit: HISTORY_LIMIT });
 const rightSidebar = createRightSidebar({
   onClearLayer: (layerId) => {
     if (!viewportApi) {
@@ -70,6 +89,9 @@ app.appendChild(exportModal.element);
 const autosaveStatus = topbar.querySelector('[data-role="autosave-status"]');
 setAutosaveStatus("Not saved yet");
 
+const undoButton = topbar.querySelector('[data-action="undo"]');
+const redoButton = topbar.querySelector('[data-action="redo"]');
+
 const exportButton = topbar.querySelector('[data-action="export"]');
 if (exportButton) {
   exportButton.addEventListener("click", () => {
@@ -84,8 +106,25 @@ if (saveButton) {
   });
 }
 
+if (undoButton) {
+  undoButton.addEventListener("click", () => {
+    performUndo();
+  });
+}
+
+if (redoButton) {
+  redoButton.addEventListener("click", () => {
+    performRedo();
+  });
+}
+
+window.addEventListener("keydown", handleHistoryKeydown);
+window.addEventListener("history-batch-start", handleHistoryBatchStart);
+window.addEventListener("history-batch-end", handleHistoryBatchEnd);
+
 viewportApi = createViewport(viewportWrap);
 restoreProjectFromStorage();
+initializeHistory();
 
 enableSidebarResizer({
   handle: rightResizeHandle,
@@ -97,7 +136,13 @@ enableSidebarResizer({
 });
 
 subscribe(() => {
-  if (!isRestoringProject && viewportApi) {
+  if (!isRestoringProject && !isApplyingHistory && viewportApi) {
+    if (isHistoryBatching) {
+      historyBatchDirty = true;
+      return;
+    }
+
+    pushHistorySnapshot();
     persistProject("Autosaved");
   }
 
@@ -132,6 +177,135 @@ function persistProject(prefix) {
 
   saveProjectSnapshot(getState(), viewportApi.exportVoxelEntries());
   setAutosaveStatus(`${prefix} ${new Date().toLocaleTimeString()}`);
+}
+
+function initializeHistory() {
+  history.reset(createHistorySnapshot());
+  updateHistoryButtons();
+}
+
+function createHistorySnapshot() {
+  if (!viewportApi) {
+    return null;
+  }
+
+  return {
+    statePatch: structuredClone(getState()),
+    voxels: viewportApi.exportVoxelEntries(),
+  };
+}
+
+function pushHistorySnapshot() {
+  const snapshot = createHistorySnapshot();
+  if (!snapshot) {
+    return;
+  }
+
+  history.push(snapshot);
+  updateHistoryButtons();
+}
+
+function applyHistorySnapshot(snapshot, label) {
+  if (!snapshot || !viewportApi) {
+    return;
+  }
+
+  isApplyingHistory = true;
+  updateState(snapshot.statePatch);
+  viewportApi.importVoxelEntries(snapshot.voxels);
+  updateState({
+    layerColorCounts: viewportApi.getLayerColorCountsSnapshot(),
+  });
+  isApplyingHistory = false;
+
+  updateHistoryButtons();
+  persistProject(label);
+}
+
+function performUndo() {
+  const snapshot = history.undo();
+  applyHistorySnapshot(snapshot, "Undo");
+}
+
+function performRedo() {
+  const snapshot = history.redo();
+  applyHistorySnapshot(snapshot, "Redo");
+}
+
+function updateHistoryButtons() {
+  const canUndo = history.canUndo();
+  const canRedo = history.canRedo();
+
+  if (undoButton) {
+    undoButton.disabled = !canUndo;
+  }
+
+  if (redoButton) {
+    redoButton.disabled = !canRedo;
+  }
+}
+
+function handleHistoryKeydown(event) {
+  if (event.defaultPrevented || isEditableTarget(event.target)) {
+    return;
+  }
+
+  const key = event.key.toLowerCase();
+  const hasPrimaryModifier = event.ctrlKey || event.metaKey;
+  if (!hasPrimaryModifier) {
+    return;
+  }
+
+  const isUndoShortcut = key === "z" && !event.shiftKey;
+  const isRedoShortcut =
+    (key === "z" && event.shiftKey) ||
+    (key === "y" && event.ctrlKey && !event.shiftKey);
+
+  if (isUndoShortcut) {
+    event.preventDefault();
+    performUndo();
+    return;
+  }
+
+  if (isRedoShortcut) {
+    event.preventDefault();
+    performRedo();
+  }
+}
+
+function handleHistoryBatchStart() {
+  isHistoryBatching = true;
+  historyBatchDirty = false;
+}
+
+function handleHistoryBatchEnd() {
+  if (!isHistoryBatching) {
+    return;
+  }
+
+  isHistoryBatching = false;
+  if (!historyBatchDirty || isRestoringProject || isApplyingHistory || !viewportApi) {
+    historyBatchDirty = false;
+    return;
+  }
+
+  historyBatchDirty = false;
+  pushHistorySnapshot();
+  persistProject("Autosaved");
+}
+
+function isEditableTarget(target) {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+
+  const tag = target.tagName;
+  return (
+    tag === "INPUT" ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT" ||
+    target.isContentEditable
+  );
 }
 
 function setAutosaveStatus(text) {

@@ -73,8 +73,11 @@ export function createViewport(container) {
   syncBasePlaneOrientation(getState().planeLock, grid, ground);
   gridBasePosition.copy(grid.position);
 
-  const axis = new THREE.AxesHelper(2.5);
-  axis.position.set(-39, 0.02, -39);
+  const axis = new THREE.AxesHelper(1.5);
+  axis.position.set(0, 0.02, 0);
+  axis.renderOrder = 1000;
+  axis.material.depthTest = false;
+  axis.material.depthWrite = false;
   scene.add(axis);
 
   const viewCube = createViewCubeGizmo({
