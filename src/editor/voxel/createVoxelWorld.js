@@ -243,6 +243,7 @@ export function createVoxelWorld({
 
   function onPointerDown(event) {
     const { activeTool, activeSwatch } = getState();
+    const planeLockNormal = planeLockToNormal(getState().planeLock);
     if (!pickVoxelHit(event)) {
       clearSelection();
     }
@@ -260,14 +261,14 @@ export function createVoxelWorld({
       }
 
       if (!lineTool.isActive) {
-        const placement = pickPlacement(event);
+        const placement = pickPlacementAuto(event);
         if (!placement) {
           return;
         }
 
         lineTool.isActive = true;
         lineTool.toolId = activeTool;
-        lineTool.normal = placement.normal.clone();
+        lineTool.normal = (planeLockNormal ?? placement.normal).clone();
         lineTool.anchor = placement.placePosition.clone();
         if (!isSelectionTool(activeTool)) {
           showInteractionPlane(lineTool.normal, lineTool.anchor);
@@ -318,7 +319,7 @@ export function createVoxelWorld({
         ? pickErasePlacement(event)
         : activeTool === "selectDraw"
           ? pickSelectionPlacement(event)
-          : pickPlacement(event);
+          : pickPlacementAuto(event);
     if (!placement) {
       return;
     }
@@ -344,7 +345,11 @@ export function createVoxelWorld({
     dragDraw.isDrawing = true;
     dragDraw.mode = activeTool;
     dragDraw.pointerId = event.pointerId;
-    dragDraw.normal = placement.normal.clone();
+    dragDraw.normal = (
+      activeTool === "draw" && planeLockNormal
+        ? planeLockNormal
+        : placement.normal
+    ).clone();
     dragDraw.anchor = placement.placePosition.clone();
     if (activeTool !== "selectDraw") {
       showInteractionPlane(dragDraw.normal, dragDraw.anchor);
