@@ -14,6 +14,8 @@ import {
 import {
   getToolSetting,
   isConstructionTool,
+  isSelectionConstructionTool,
+  isSelectionTool,
   isShapeTool,
   TOOL_DEFAULTS,
   TOOL_LIMITS,
@@ -51,10 +53,20 @@ export function createVoxelWorld({
   const linePreviewRoot = new THREE.Group();
   scene.add(linePreviewRoot);
 
+  const selectionPreviewRoot = new THREE.Group();
+  scene.add(selectionPreviewRoot);
+
   const linePreviewMaterial = new THREE.MeshBasicMaterial({
     color: 0xc7b07a,
     transparent: true,
     opacity: 0.45,
+    depthWrite: false,
+  });
+
+  const selectionOverlayMaterial = new THREE.MeshBasicMaterial({
+    color: 0xf4c95d,
+    transparent: true,
+    opacity: 0.32,
     depthWrite: false,
   });
 
@@ -71,6 +83,7 @@ export function createVoxelWorld({
   const layerGroups = new Map();
   const voxelByKey = new Map();
   const materialByLayerColor = new Map();
+  const selectedCentersByKey = new Map();
 
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
@@ -98,17 +111,29 @@ export function createVoxelWorld({
     previewCenters: [],
   };
 
+  let lastActiveSwatch = getState().activeSwatch;
+
   const unsubscribe = subscribe(() => {
     syncLayerGroupsFromState();
+    syncSelectionOverlay();
+
+    const state = getState();
+    if (state.activeSwatch !== lastActiveSwatch) {
+      lastActiveSwatch = state.activeSwatch;
+      if (selectedCentersByKey.size > 0) {
+        recolorSelection(state.activeSwatch);
+      }
+    }
+
     if (!lineTool.isActive) {
       return;
     }
 
-    const state = getState();
     linePreviewMaterial.color.set(state.activeSwatch);
     if (
       state.activeTool !== lineTool.toolId ||
-      !isConstructionTool(state.activeTool)
+      (!isConstructionTool(state.activeTool) &&
+        !isSelectionConstructionTool(state.activeTool))
     ) {
       cancelShapeTool();
     }
@@ -150,12 +175,16 @@ export function createVoxelWorld({
       if (event.shiftKey) {
         if (dragDraw.mode === "erase") {
           eraseBrushLine(dragDraw.startCell, currentCell, dragDraw.normal);
+        } else if (dragDraw.mode === "selectDraw") {
+          selectBrushLine(dragDraw.startCell, currentCell, dragDraw.normal);
         } else {
           drawBrushLine(dragDraw.startCell, currentCell, dragDraw.normal);
         }
       } else {
         if (dragDraw.mode === "erase") {
           eraseBrushLine(dragDraw.lastCell, currentCell, dragDraw.normal);
+        } else if (dragDraw.mode === "selectDraw") {
+          selectBrushLine(dragDraw.lastCell, currentCell, dragDraw.normal);
         } else {
           drawBrushLine(dragDraw.lastCell, currentCell, dragDraw.normal);
         }
@@ -192,7 +221,7 @@ export function createVoxelWorld({
       return;
     }
 
-    if (isConstructionTool(activeTool)) {
+    if (isConstructionTool(activeTool) || isSelectionConstructionTool(activeTool)) {
       if (lineTool.isActive && lineTool.toolId !== activeTool) {
         cancelShapeTool();
       }
@@ -245,7 +274,7 @@ export function createVoxelWorld({
       return;
     }
 
-    if (activeTool !== "draw" && activeTool !== "erase") {
+    if (activeTool !== "draw" && activeTool !== "erase" && activeTool !== "selectDraw") {
       return;
     }
 
@@ -257,6 +286,8 @@ export function createVoxelWorld({
 
     if (activeTool === "erase") {
       eraseDrawBrush(placement.placePosition, placement.normal);
+    } else if (activeTool === "selectDraw") {
+      selectDrawBrush(placement.placePosition, placement.normal);
     } else {
       placeDrawBrush(placement.placePosition, placement.normal);
     }
@@ -475,16 +506,7 @@ export function createVoxelWorld({
     );
     applyLayerVisibilityToGroup(layerGroup, layerMeta);
 
-    const materialKey = `${layerId}:${swatch}`;
-    let material = materialByLayerColor.get(materialKey);
-    if (!material) {
-      material = new THREE.MeshStandardMaterial({
-        color: new THREE.Color(swatch),
-        roughness: 0.84,
-        metalness: 0.05,
-      });
-      materialByLayerColor.set(materialKey, material);
-    }
+    const material = getOrCreateMaterial(layerId, swatch);
 
     const voxel = new THREE.Mesh(voxelGeometry, material);
     voxel.position.copy(center);
@@ -669,6 +691,19 @@ export function createVoxelWorld({
 
   function getShapeCenters(toolId, startCenter, endCenter, normal) {
     const settings = getToolSettings(toolId);
+
+    if (toolId === "selectLine") {
+      return getLineCentersWithWidth(
+        startCenter,
+        endCenter,
+        normal,
+        settings.lineWidth,
+      );
+    }
+
+    if (toolId === "selectShape") {
+      return getSquareCenters(startCenter, endCenter, normal, settings);
+    }
 
     if (toolId === "line") {
       return getLineCentersWithWidth(
@@ -1014,6 +1049,14 @@ export function createVoxelWorld({
     }
   }
 
+  function selectBrushLine(fromCenter, toCenter, normal) {
+    const settings = getToolSettings("selectDraw");
+    const centers = getLineCenters(fromCenter, toCenter);
+    for (const center of centers) {
+      selectDrawBrush(center, normal, settings.drawSize);
+    }
+  }
+
   function placeDrawBrush(
     center,
     normal,
@@ -1050,6 +1093,103 @@ export function createVoxelWorld({
         removeVoxel(indexToCenter(point));
       }
     }
+  }
+
+  function selectDrawBrush(
+    center,
+    normal,
+    size = getToolSettings("selectDraw").drawSize,
+  ) {
+    const axes = getAxesForNormal(normal);
+    const index = centerToIndex(center);
+    const [minOffset, maxOffset] = getOffsetRange(size);
+
+    for (let a = minOffset; a <= maxOffset; a += 1) {
+      for (let b = minOffset; b <= maxOffset; b += 1) {
+        const point = { ...index };
+        setAxisValue(point, axes.axisA, getAxisValue(index, axes.axisA) + a);
+        setAxisValue(point, axes.axisB, getAxisValue(index, axes.axisB) + b);
+        addSelectionAtCenter(indexToCenter(point));
+      }
+    }
+  }
+
+  function addSelectionAtCenter(centerPosition) {
+    const snappedCenter = snapCenter(centerPosition.clone());
+    if (!isInsideBounds(snappedCenter, gridHalf)) {
+      return false;
+    }
+
+    const { activeLayerId } = getState();
+    const key = toVoxelKey(activeLayerId, snappedCenter);
+    const voxel = voxelByKey.get(key);
+    if (!voxel) {
+      return false;
+    }
+
+    if (!selectedCentersByKey.has(key)) {
+      selectedCentersByKey.set(key, voxel.position.clone());
+      syncSelectionOverlay();
+    }
+    return true;
+  }
+
+  function syncSelectionOverlay() {
+    selectionPreviewRoot.clear();
+
+    for (const [key, center] of selectedCentersByKey.entries()) {
+      if (!voxelByKey.has(key)) {
+        selectedCentersByKey.delete(key);
+        continue;
+      }
+
+      const marker = new THREE.Mesh(voxelGeometry, selectionOverlayMaterial);
+      marker.position.copy(center);
+      selectionPreviewRoot.add(marker);
+    }
+  }
+
+  function recolorSelection(swatch) {
+    const entries = [...selectedCentersByKey.entries()];
+    if (entries.length === 0) {
+      return;
+    }
+
+    for (const [key] of entries) {
+      const voxel = voxelByKey.get(key);
+      if (!voxel) {
+        selectedCentersByKey.delete(key);
+        continue;
+      }
+
+      const layerId = voxel.userData.layerId;
+      const currentSwatch = voxel.userData.swatch;
+      if (currentSwatch === swatch) {
+        continue;
+      }
+
+      voxel.material = getOrCreateMaterial(layerId, swatch);
+      voxel.userData.swatch = swatch;
+      recordVoxelRemoved(layerId, currentSwatch);
+      recordVoxelPlaced(layerId, swatch);
+    }
+
+    syncSelectionOverlay();
+  }
+
+  function getOrCreateMaterial(layerId, swatch) {
+    const materialKey = `${layerId}:${swatch}`;
+    let material = materialByLayerColor.get(materialKey);
+    if (!material) {
+      material = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(swatch),
+        roughness: 0.84,
+        metalness: 0.05,
+      });
+      materialByLayerColor.set(materialKey, material);
+    }
+
+    return material;
   }
 
   function getToolSettings(toolId) {
@@ -1114,9 +1254,12 @@ export function createVoxelWorld({
     const settings = getToolSettings(lineTool.toolId);
     const shouldErase = isShapeTool(lineTool.toolId) && settings.shapeErase;
     const shouldReplace = isShapeTool(lineTool.toolId) && !shouldErase;
+    const shouldSelect = isSelectionConstructionTool(lineTool.toolId);
 
     for (const center of lineTool.previewCenters) {
-      if (shouldErase) {
+      if (shouldSelect) {
+        addSelectionAtCenter(center);
+      } else if (shouldErase) {
         removeVoxel(center);
       } else {
         placeVoxel(center, { replaceExisting: shouldReplace });

@@ -2,6 +2,7 @@ import { clampInteger } from "../../utils/number.js";
 import {
   getToolSetting,
   isShapeTool,
+  isSelectionTool,
   TOOL_DEFAULTS,
   TOOL_LIMITS,
 } from "../../tools/toolConfig.js";
@@ -19,13 +20,13 @@ export function createPropertiesPanel({ getState, updateState, subscribe }) {
     const activeTool = state.activeTool;
     controlsRoot.innerHTML = "";
 
-    if (activeTool === "draw") {
+    if (activeTool === "draw" || activeTool === "selectDraw") {
       controlsRoot.appendChild(
         createNumberControl({
           label: "Draw Size",
           value: getToolSetting(
             state.toolSettings,
-            "draw",
+            activeTool,
             "drawSize",
             TOOL_DEFAULTS.drawSize,
           ),
@@ -36,13 +37,13 @@ export function createPropertiesPanel({ getState, updateState, subscribe }) {
       );
     }
 
-    if (activeTool === "line") {
+    if (activeTool === "line" || activeTool === "selectLine") {
       controlsRoot.appendChild(
         createNumberControl({
           label: "Line Width",
           value: getToolSetting(
             state.toolSettings,
-            "line",
+            activeTool,
             "lineWidth",
             TOOL_DEFAULTS.lineWidth,
           ),
@@ -53,7 +54,7 @@ export function createPropertiesPanel({ getState, updateState, subscribe }) {
       );
     }
 
-    if (isShapeTool(activeTool)) {
+    if (isShapeTool(activeTool) || activeTool === "selectShape") {
       controlsRoot.appendChild(
         createToggleControl({
           label: "Filled",
@@ -90,18 +91,20 @@ export function createPropertiesPanel({ getState, updateState, subscribe }) {
           onInput: (checked) => updateState({ shapeOriginCenter: checked }),
         }),
       );
-      controlsRoot.appendChild(
-        createToggleControl({
-          label: "Erase Shape",
-          checked: getToolSetting(
-            state.toolSettings,
-            activeTool,
-            "shapeErase",
-            TOOL_DEFAULTS.shapeErase,
-          ),
-          onInput: (checked) => updateState({ shapeErase: checked }),
-        }),
-      );
+      if (!isSelectionTool(activeTool)) {
+        controlsRoot.appendChild(
+          createToggleControl({
+            label: "Erase Shape",
+            checked: getToolSetting(
+              state.toolSettings,
+              activeTool,
+              "shapeErase",
+              TOOL_DEFAULTS.shapeErase,
+            ),
+            onInput: (checked) => updateState({ shapeErase: checked }),
+          }),
+        );
+      }
     }
 
     if (!controlsRoot.hasChildNodes()) {

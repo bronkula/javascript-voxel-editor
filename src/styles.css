@@ -142,6 +142,10 @@ body.is-resizing-layout * {
   align-items: center;
 }
 
+.sidebar-left .tool-section-title {
+  display: none;
+}
+
 .panel-title {
   margin: 0 0 10px;
   font-size: 0.88rem;
@@ -151,6 +155,31 @@ body.is-resizing-layout * {
 }
 
 .tool-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tool-section {
+  display: grid;
+  gap: 6px;
+}
+
+.tool-section + .tool-section {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.16);
+}
+
+.tool-section-title {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.tool-section-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -776,6 +805,25 @@ body.is-resizing-layout * {
     justify-content: flex-start;
     gap: 8px;
     min-width: max-content;
+  }
+
+  .sidebar-left .tool-section {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .sidebar-left .tool-section + .tool-section {
+    margin-top: 0;
+    padding-top: 0;
+    padding-left: 8px;
+    border-top: 0;
+    border-left: 1px dashed rgba(255, 255, 255, 0.2);
+  }
+
+  .sidebar-left .tool-section-list {
+    flex-direction: row;
+    gap: 8px;
   }
 
   .sidebar-right {
