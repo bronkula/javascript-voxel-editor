@@ -31,6 +31,7 @@ export function saveProjectSnapshot(state, voxels) {
       l: state.activeLayerId,
       c: state.activeSwatch,
       m: state.transformMode,
+      r: normalizeVoxelRenderModes(state.voxelRenderModes),
       p: state.planeLock,
       t: state.toolSettings,
       n: state.layerIdCounter,
@@ -135,6 +136,7 @@ export function loadProjectSnapshot() {
       activeLayerId: payload.s.l,
       activeSwatch: payload.s.c,
       transformMode: payload.s.m,
+      voxelRenderModes: normalizeVoxelRenderModes(payload.s.r),
       planeLock: payload.s.p,
       toolSettings: payload.s.t,
       layerIdCounter: Number(payload.s.n) || layers.length + 1,
@@ -158,4 +160,11 @@ function normalizeVisibility(value) {
   }
 
   return "visible";
+}
+
+function normalizeVoxelRenderModes(value) {
+  return {
+    solidFill: value?.solidFill !== false,
+    meshOutline: Boolean(value?.meshOutline),
+  };
 }

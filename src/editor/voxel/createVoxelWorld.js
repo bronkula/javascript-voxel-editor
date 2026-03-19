@@ -34,6 +34,13 @@ export function createVoxelWorld({
   setBaseGridVisible = () => {},
 }) {
   const voxelGeometry = new THREE.BoxGeometry(1, 1, 1);
+  const voxelEdgeGeometry = new THREE.EdgesGeometry(voxelGeometry);
+  const voxelEdgeMaterial = new THREE.LineBasicMaterial({
+    color: 0x0f131a,
+    transparent: true,
+    opacity: 0.95,
+    depthWrite: false,
+  });
   const hoverMarker = new THREE.Mesh(
     new THREE.PlaneGeometry(1, 1),
     new THREE.MeshBasicMaterial({
@@ -578,7 +585,7 @@ export function createVoxelWorld({
     const layerMeta = getState().layers.find(
       (layer) => layer.id === layerId,
     );
-    applyLayerVisibilityToGroup(layerGroup, layerMeta);
+    applyLayerVisibilityToGroup(layerGroup, layerMeta, getVoxelRenderModes());
 
     const material = getOrCreateMaterial(layerId, swatch);
 
@@ -586,6 +593,9 @@ export function createVoxelWorld({
     voxel.position.copy(center);
     voxel.userData.layerId = layerId;
     voxel.userData.swatch = swatch;
+    const outline = new THREE.LineSegments(voxelEdgeGeometry, voxelEdgeMaterial);
+    outline.userData.isVoxelOutline = true;
+    voxel.add(outline);
     layerGroup.add(voxel);
     voxelByKey.set(key, voxel);
     if (recordChanges) {
@@ -1289,6 +1299,7 @@ export function createVoxelWorld({
       recordVoxelPlaced(layerId, swatch);
     }
 
+    syncLayerGroupsFromState();
     syncSelectionOverlay();
   }
 
@@ -1305,6 +1316,14 @@ export function createVoxelWorld({
     }
 
     return material;
+  }
+
+  function getVoxelRenderModes() {
+    const state = getState();
+    return {
+      solidFill: state.voxelRenderModes?.solidFill !== false,
+      meshOutline: Boolean(state.voxelRenderModes?.meshOutline),
+    };
   }
 
   function getToolSettings(toolId) {
@@ -1446,7 +1465,7 @@ export function createVoxelWorld({
     for (const layer of state.layers) {
       const group = layerGroups.get(layer.id);
       if (group) {
-        applyLayerVisibilityToGroup(group, layer);
+        applyLayerVisibilityToGroup(group, layer, getVoxelRenderModes());
       }
     }
   }
@@ -1468,6 +1487,8 @@ export function createVoxelWorld({
       setBaseGridVisible(true);
       hoverMarker.geometry.dispose();
       hoverMarker.material.dispose();
+      voxelEdgeGeometry.dispose();
+      voxelEdgeMaterial.dispose();
       voxelGeometry.dispose();
       linePreviewMaterial.dispose();
       if (Array.isArray(interactionPlane.material)) {
@@ -1481,20 +1502,34 @@ export function createVoxelWorld({
   };
 }
 
-function applyLayerVisibilityToGroup(group, layer) {
+function applyLayerVisibilityToGroup(group, layer, voxelRenderModes = {}) {
   const visibility = getLayerVisibilityState(layer);
   const opacity = layerOpacity(visibility);
+  const showSolid = voxelRenderModes.solidFill !== false;
+  const showOutline = Boolean(voxelRenderModes.meshOutline);
 
   group.visible = visibility !== "hidden";
-  for (const child of group.children) {
-    if (!child.material) {
+  for (const voxel of group.children) {
+    if (!voxel.material) {
       continue;
     }
 
-    child.material.transparent = opacity < 1;
-    child.material.opacity = opacity;
-    child.material.depthWrite = opacity >= 1;
-    child.material.needsUpdate = true;
+    voxel.material.transparent = !showSolid || opacity < 1;
+    voxel.material.opacity = showSolid ? opacity : 0;
+    voxel.material.depthWrite = showSolid && opacity >= 1;
+    voxel.material.needsUpdate = true;
+
+    for (const child of voxel.children) {
+      if (!child.userData?.isVoxelOutline || !child.material) {
+        continue;
+      }
+
+      child.visible = showOutline;
+      child.material.transparent = true;
+      child.material.opacity = visibility === "ghost" ? 0.45 : 0.95;
+      child.material.depthWrite = false;
+      child.material.needsUpdate = true;
+    }
   }
 }
 

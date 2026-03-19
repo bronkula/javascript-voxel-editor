@@ -20,6 +20,10 @@ const state = {
   activeLayerId: initialLayer.id,
   activeSwatch: "#8f4b43",
   transformMode: "rotate",
+  voxelRenderModes: {
+    solidFill: true,
+    meshOutline: false,
+  },
   toolSettings: structuredClone(TOOL_SETTINGS_DEFAULTS),
   planeLock: "auto",
   layers: [initialLayer],
@@ -95,6 +99,10 @@ export function updateState(patch) {
 
   if (patch.toolSettings != null) {
     patch.toolSettings = sanitizeToolSettings(patch.toolSettings);
+  }
+
+  if (patch.voxelRenderModes != null) {
+    patch.voxelRenderModes = sanitizeVoxelRenderModes(patch.voxelRenderModes);
   }
 
   Object.assign(state, patch);
@@ -333,4 +341,11 @@ function sanitizeToolSettings(toolSettings) {
   }
 
   return next;
+}
+
+function sanitizeVoxelRenderModes(voxelRenderModes) {
+  return {
+    solidFill: voxelRenderModes?.solidFill !== false,
+    meshOutline: Boolean(voxelRenderModes?.meshOutline),
+  };
 }

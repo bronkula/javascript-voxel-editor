@@ -623,6 +623,17 @@ body.is-resizing-layout * {
   width: 100%;
 }
 
+.voxel-mode-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  width: 100%;
+}
+
+.voxel-mode-button {
+  width: 100%;
+}
+
 .mode-button {
   display: grid;
   place-items: center;

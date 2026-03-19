@@ -124,4 +124,26 @@ describe("editorState", () => {
 
     toggleLayerVisibility(first.id);
   });
+
+  test("voxel render mode toggles are independent and sanitized", () => {
+    const snapshot = structuredClone(getState());
+
+    updateState({
+      voxelRenderModes: {
+        solidFill: false,
+      },
+    });
+    expect(getState().voxelRenderModes.solidFill).toBe(false);
+    expect(getState().voxelRenderModes.meshOutline).toBe(false);
+
+    updateState({
+      voxelRenderModes: {
+        meshOutline: 1,
+      },
+    });
+    expect(getState().voxelRenderModes.solidFill).toBe(true);
+    expect(getState().voxelRenderModes.meshOutline).toBe(true);
+
+    updateState(snapshot);
+  });
 });

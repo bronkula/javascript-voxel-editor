@@ -11,6 +11,9 @@ const MODE_ICON_PATHS = {
   home: "M8 2l5.2 4.4v7.1h-3.2V10H6v3.5H2.8V6.4L8 2zm0 1.9L4.3 7v5h1.2V8.5h5V12h1.2V7L8 3.9z",
   autoPlane:
     "M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8zm0 1.6a4.6 4.6 0 1 1 0 9.2 4.6 4.6 0 0 1 0-9.2zm-.8 1.9h1.6v2h2v1.6h-2v2H7.2v-2h-2V7.3h2v-2z",
+  solidFill: "M2 2h12v12H2V2zm1.6 1.6v8.8h8.8V3.6H3.6z",
+  meshOutline:
+    "M2 2h12v12H2V2zm1.6 1.6v8.8h8.8V3.6H3.6zm2.9 0v8.8m2.9-8.8v8.8M3.6 6.5h8.8M3.6 9.4h8.8",
 };
 
 const modes = [
@@ -24,6 +27,11 @@ const planeLocks = [
   { id: "x", label: "Lock X Plane", icon: () => axisIcon("X") },
   { id: "y", label: "Lock Y Plane", icon: () => axisIcon("Y") },
   { id: "z", label: "Lock Z Plane", icon: () => axisIcon("Z") },
+];
+
+const voxelRenderModes = [
+  { id: "solidFill", label: "Solid Fill", icon: solidFillIcon },
+  { id: "meshOutline", label: "Mesh Outline", icon: meshOutlineIcon },
 ];
 
 export function createViewportOverlayControls({ onResetHome }) {
@@ -79,8 +87,34 @@ export function createViewportOverlayControls({ onResetHome }) {
 
   container.appendChild(planeRow);
 
+  const voxelModeRow = document.createElement("div");
+  voxelModeRow.className = "voxel-mode-row";
+
+  for (const mode of voxelRenderModes) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "mode-button voxel-mode-button";
+    button.dataset.voxelMode = mode.id;
+    button.title = mode.label;
+    button.setAttribute("aria-label", mode.label);
+    button.setAttribute("aria-pressed", "false");
+    button.appendChild(mode.icon());
+    button.addEventListener("click", () => {
+      const currentValue = Boolean(getState().voxelRenderModes?.[mode.id]);
+      updateState({
+        voxelRenderModes: {
+          ...(getState().voxelRenderModes ?? {}),
+          [mode.id]: !currentValue,
+        },
+      });
+    });
+    voxelModeRow.appendChild(button);
+  }
+
+  container.appendChild(voxelModeRow);
+
   const sync = () => {
-    const { transformMode, planeLock } = getState();
+    const { transformMode, planeLock, voxelRenderModes: stateVoxelRenderModes } = getState();
     for (const button of container.querySelectorAll(".mode-button")) {
       button.classList.toggle(
         "is-active",
@@ -93,6 +127,17 @@ export function createViewportOverlayControls({ onResetHome }) {
         "is-active",
         button.dataset.planeLock === planeLock,
       );
+    }
+
+    for (const button of container.querySelectorAll(".voxel-mode-button")) {
+      const modeId = button.dataset.voxelMode;
+      if (!modeId) {
+        continue;
+      }
+
+      const isActive = Boolean(stateVoxelRenderModes?.[modeId]);
+      button.classList.toggle("is-active", isActive);
+      button.setAttribute("aria-pressed", isActive ? "true" : "false");
     }
   };
 
@@ -119,6 +164,14 @@ function homeIcon() {
 
 function autoPlaneIcon() {
   return createPathIcon("mode-icon", MODE_ICON_PATHS.autoPlane);
+}
+
+function solidFillIcon() {
+  return createPathIcon("mode-icon", MODE_ICON_PATHS.solidFill);
+}
+
+function meshOutlineIcon() {
+  return createPathIcon("mode-icon", MODE_ICON_PATHS.meshOutline);
 }
 
 function axisIcon(axis) {

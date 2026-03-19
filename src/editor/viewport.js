@@ -50,6 +50,9 @@ export function createViewport(container) {
       color: 0x181d25,
       roughness: 0.95,
       metalness: 0.05,
+      transparent: true,
+      opacity: 0.16,
+      depthWrite: false,
     }),
   );
   ground.rotation.x = -Math.PI / 2;
