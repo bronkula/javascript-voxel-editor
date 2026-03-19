@@ -10,6 +10,7 @@ const FOLLOW_LOCKED_PLANE_GRID = false;
 export function createViewport(container) {
   const gridSize = 80;
   const gridHalf = gridSize / 2;
+  const GRID_VIEW_BIAS = 0.0015;
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -45,6 +46,11 @@ export function createViewport(container) {
   grid.renderOrder = 1;
   scene.add(grid);
 
+  const gridBasePosition = new THREE.Vector3();
+  const gridNormal = new THREE.Vector3();
+  const gridBias = new THREE.Vector3();
+  const cameraToGrid = new THREE.Vector3();
+
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(gridSize, gridSize),
     new THREE.MeshStandardMaterial({
@@ -62,8 +68,10 @@ export function createViewport(container) {
 
   const unsubscribeState = subscribe(() => {
     syncBasePlaneOrientation(getState().planeLock, grid, ground);
+    gridBasePosition.copy(grid.position);
   });
   syncBasePlaneOrientation(getState().planeLock, grid, ground);
+  gridBasePosition.copy(grid.position);
 
   const axis = new THREE.AxesHelper(2.5);
   axis.position.set(-39, 0.02, -39);
@@ -142,6 +150,17 @@ export function createViewport(container) {
 
   const animate = () => {
     controls.update();
+
+    // Keep the base grid just behind voxel edges from the current camera side.
+    // This avoids coplanar depth flicker above and below the build plane.
+    gridNormal.set(0, 1, 0).applyQuaternion(grid.quaternion).normalize();
+    cameraToGrid.copy(camera.position).sub(gridBasePosition);
+    const side = cameraToGrid.dot(gridNormal);
+    const biasDirection = side >= 0 ? -1 : 1;
+    grid.position
+      .copy(gridBasePosition)
+      .add(gridBias.copy(gridNormal).multiplyScalar(GRID_VIEW_BIAS * biasDirection));
+
     renderer.render(scene, camera);
     viewCube.render();
     requestAnimationFrame(animate);
