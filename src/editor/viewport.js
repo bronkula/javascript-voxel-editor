@@ -42,6 +42,7 @@ export function createViewport(container) {
   scene.add(ambient, sun);
 
   const grid = new THREE.GridHelper(gridSize, gridSize, 0x2c3e50, 0x2a2f38);
+  grid.renderOrder = 1;
   scene.add(grid);
 
   const ground = new THREE.Mesh(

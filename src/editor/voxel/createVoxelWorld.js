@@ -37,8 +37,9 @@ export function createVoxelWorld({
   const voxelEdgeGeometry = new THREE.EdgesGeometry(voxelGeometry);
   const voxelEdgeMaterial = new THREE.LineBasicMaterial({
     color: 0xe6edf7,
-    transparent: true,
-    opacity: 0.95,
+    transparent: false,
+    opacity: 1,
+    depthTest: true,
     depthWrite: false,
   });
   const hoverMarker = new THREE.Mesh(
@@ -595,6 +596,7 @@ export function createVoxelWorld({
     voxel.userData.swatch = swatch;
     const outline = new THREE.LineSegments(voxelEdgeGeometry, voxelEdgeMaterial);
     outline.userData.isVoxelOutline = true;
+    outline.renderOrder = 3;
     voxel.add(outline);
     layerGroup.add(voxel);
     voxelByKey.set(key, voxel);
