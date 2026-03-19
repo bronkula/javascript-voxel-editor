@@ -85,6 +85,7 @@ export function createViewport(container) {
     controls,
     size: 108,
     getMode: () => getState().transformMode,
+    getPlaneLock: () => getState().planeLock,
   });
   const overlay = document.createElement("div");
   overlay.className = "viewport-overlay";

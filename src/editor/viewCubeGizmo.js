@@ -14,6 +14,7 @@ export function createViewCubeGizmo({
   controls,
   size = 108,
   getMode = () => "rotate",
+  getPlaneLock = () => "auto",
 }) {
   const cubeScene = new THREE.Scene();
   const cubeCamera = new THREE.PerspectiveCamera(36, 1, 0.1, 10);
@@ -94,6 +95,7 @@ export function createViewCubeGizmo({
     normalWorld: null,
   };
   let hoveredFaceIndex = null;
+  let lastPlaneLock = null;
 
   element.addEventListener("pointerdown", (event) => {
     const hit = raycastCubeFace(event, element, pointer, raycaster, cubeCamera, cube);
@@ -233,9 +235,30 @@ export function createViewCubeGizmo({
   }
 
   function syncFromMainCamera() {
+    syncLockedFaces();
     syncInteractionVisuals();
     cube.quaternion.copy(camera.quaternion).invert();
     cubeRenderer.render(cubeScene, cubeCamera);
+  }
+
+  function syncLockedFaces() {
+    const planeLock = getPlaneLock();
+    if (planeLock === lastPlaneLock) {
+      return;
+    }
+
+    lastPlaneLock = planeLock;
+    const tint = lockTintForPlane(planeLock);
+
+    for (const entry of faceEntries) {
+      const direction = entry.direction;
+      const isLockedFace =
+        (planeLock === "x" && Math.abs(direction.x) > 0.5) ||
+        (planeLock === "y" && Math.abs(direction.y) > 0.5) ||
+        (planeLock === "z" && Math.abs(direction.z) > 0.5);
+
+      entry.setLockTint(isLockedFace ? tint : null);
+    }
   }
 
   function syncInteractionVisuals() {
@@ -267,6 +290,22 @@ function resolveMode(mode) {
   }
 
   return "rotate";
+}
+
+function lockTintForPlane(planeLock) {
+  if (planeLock === "x") {
+    return 0xff8a80;
+  }
+
+  if (planeLock === "y") {
+    return 0x8fb2ff;
+  }
+
+  if (planeLock === "z") {
+    return 0x86e6dd;
+  }
+
+  return null;
 }
 
 function raycastCubeFace(event, element, pointer, raycaster, cubeCamera, cube) {

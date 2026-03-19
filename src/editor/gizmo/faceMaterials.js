@@ -9,13 +9,30 @@ export function createFaceMaterial(baseColor, label, textureBucket) {
   const material = new THREE.MeshBasicMaterial({
     map: normalTexture,
     toneMapped: false,
+    color: 0xffffff,
   });
+
+  let isHovered = false;
+  let lockTint = null;
+
+  function sync() {
+    material.map = isHovered ? hoverTexture : normalTexture;
+    material.color.set(lockTint ?? 0xffffff);
+    if (isHovered && lockTint != null) {
+      material.color.lerp(new THREE.Color(0xffffff), 0.28);
+    }
+    material.needsUpdate = true;
+  }
 
   return {
     material,
-    setHovered: (isHovered) => {
-      material.map = isHovered ? hoverTexture : normalTexture;
-      material.needsUpdate = true;
+    setHovered: (nextHovered) => {
+      isHovered = Boolean(nextHovered);
+      sync();
+    },
+    setLockTint: (hexColorOrNull) => {
+      lockTint = Number.isFinite(hexColorOrNull) ? hexColorOrNull : null;
+      sync();
     },
     dispose: () => material.dispose(),
   };
