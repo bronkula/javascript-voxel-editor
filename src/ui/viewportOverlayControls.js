@@ -11,9 +11,10 @@ const MODE_ICON_PATHS = {
   home: "M8 2l5.2 4.4v7.1h-3.2V10H6v3.5H2.8V6.4L8 2zm0 1.9L4.3 7v5h1.2V8.5h5V12h1.2V7L8 3.9z",
   autoPlane:
     "M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8zm0 1.6a4.6 4.6 0 1 1 0 9.2 4.6 4.6 0 0 1 0-9.2zm-.8 1.9h1.6v2h2v1.6h-2v2H7.2v-2h-2V7.3h2v-2z",
-  solidFill: "M2 2h12v12H2V2zm1.6 1.6v8.8h8.8V3.6H3.6z",
+  solidFill:
+    "M8 2.2 12.8 4.8 8 7.4 3.2 4.8 8 2.2ZM12.8 4.8v5.6L8 13V7.4l4.8-2.6ZM3.2 4.8v5.6L8 13V7.4L3.2 4.8ZM8 7.4 12.8 4.8 12.8 10.4 8 13Z",
   meshOutline:
-    "M2 2h12v12H2V2zm1.6 1.6v8.8h8.8V3.6H3.6zm2.9 0v8.8m2.9-8.8v8.8M3.6 6.5h8.8M3.6 9.4h8.8",
+    "M8 2.2 12.8 4.8 8 7.4 3.2 4.8 8 2.2ZM12.8 4.8v5.6L8 13 3.2 10.4V4.8ZM8 7.4V13ZM5.6 6.1v5.6M10.4 6.1v5.6M3.2 7.6 8 10.2 12.8 7.6",
 };
 
 const modes = [
@@ -167,11 +168,23 @@ function autoPlaneIcon() {
 }
 
 function solidFillIcon() {
-  return createPathIcon("mode-icon", MODE_ICON_PATHS.solidFill);
+  return createPathIcon("mode-icon", MODE_ICON_PATHS.solidFill, "0 0 16 16", {
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": 1.2,
+    "stroke-linejoin": "round",
+    "stroke-linecap": "round",
+  });
 }
 
 function meshOutlineIcon() {
-  return createPathIcon("mode-icon", MODE_ICON_PATHS.meshOutline);
+  return createPathIcon("mode-icon", MODE_ICON_PATHS.meshOutline, "0 0 16 16", {
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": 1.1,
+    "stroke-linejoin": "round",
+    "stroke-linecap": "round",
+  });
 }
 
 function axisIcon(axis) {
