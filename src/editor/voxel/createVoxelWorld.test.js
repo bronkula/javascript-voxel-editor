@@ -3,6 +3,28 @@ import { describe, expect, test } from "vitest";
 import { createVoxelWorld } from "./createVoxelWorld.js";
 import { getState, updateState } from "../../state/editorState.js";
 
+function findHoverMarker(scene) {
+  let marker = null;
+  scene.traverse((node) => {
+    if (
+      node.isMesh &&
+      node.geometry?.type === "PlaneGeometry" &&
+      node.material?.opacity === 0.38
+    ) {
+      marker = node;
+    }
+  });
+  return marker;
+}
+
+function expectNear(value, expected, epsilon = 0.02) {
+  expect(Math.abs(value - expected)).toBeLessThanOrEqual(epsilon);
+}
+
+function nearestHalf(value) {
+  return Math.round(value - 0.5) + 0.5;
+}
+
 describe("createVoxelWorld draw action", () => {
   test("clicking the base grid places a 1x1x1 voxel at the snapped grid cell", () => {
     const snapshot = structuredClone(getState());
@@ -223,6 +245,170 @@ describe("createVoxelWorld draw action", () => {
     expect(voxelWorld.exportVoxelEntries()).toHaveLength(2);
 
     voxelWorld.onPointerUp({ pointerId: 3 });
+
+    voxelWorld.dispose();
+    updateState(snapshot);
+  });
+
+  test("pointer move highlights the hovered base cell face", () => {
+    const snapshot = structuredClone(getState());
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 500);
+    camera.position.set(0, 10, 10);
+    camera.lookAt(0, 0, 0);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld(true);
+
+    const domElement = {
+      getBoundingClientRect: () => ({
+        left: 0,
+        top: 0,
+        width: 100,
+        height: 100,
+      }),
+      setPointerCapture: () => {},
+      hasPointerCapture: () => false,
+      releasePointerCapture: () => {},
+    };
+
+    updateState({
+      activeTool: "draw",
+      planeLock: "auto",
+    });
+
+    const voxelWorld = createVoxelWorld({
+      scene,
+      camera,
+      domElement,
+      gridHalf: 40,
+      getState,
+      setBaseGridVisible: () => {},
+    });
+
+    voxelWorld.onPointerMove({
+      clientX: 50,
+      clientY: 50,
+    });
+
+    const hoverMarker = findHoverMarker(scene);
+    expect(hoverMarker).toBeTruthy();
+    expect(hoverMarker.visible).toBe(true);
+    expectNear(hoverMarker.position.x, 0.5, 0.01);
+    expectNear(hoverMarker.position.y, 0.01, 0.01);
+    expectNear(hoverMarker.position.z, 0.5, 0.01);
+
+    const markerNormal = new THREE.Vector3(0, 0, 1)
+      .applyQuaternion(hoverMarker.quaternion)
+      .normalize();
+    expectNear(markerNormal.x, 0, 0.01);
+    expectNear(markerNormal.y, 1, 0.01);
+    expectNear(markerNormal.z, 0, 0.01);
+
+    voxelWorld.dispose();
+    updateState(snapshot);
+  });
+
+  test("pointer move highlight aligns to locked plane normals and snapped cells", () => {
+    const snapshot = structuredClone(getState());
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 500);
+    camera.position.set(18, 14, 18);
+    camera.lookAt(0, 0, 0);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld(true);
+
+    const rect = {
+      left: 0,
+      top: 0,
+      width: 200,
+      height: 200,
+    };
+
+    const domElement = {
+      getBoundingClientRect: () => rect,
+      setPointerCapture: () => {},
+      hasPointerCapture: () => false,
+      releasePointerCapture: () => {},
+    };
+
+    const toClient = (worldPoint) => {
+      const projected = worldPoint.clone().project(camera);
+      return {
+        clientX: rect.left + (projected.x + 1) * 0.5 * rect.width,
+        clientY: rect.top + (-projected.y + 1) * 0.5 * rect.height,
+      };
+    };
+
+    updateState({
+      activeTool: "draw",
+    });
+
+    const voxelWorld = createVoxelWorld({
+      scene,
+      camera,
+      domElement,
+      gridHalf: 40,
+      getState,
+      setBaseGridVisible: () => {},
+    });
+
+    const pointer = toClient(new THREE.Vector3(2.2, 0, 1.8));
+
+    const lockedCases = [
+      {
+        planeLock: "x",
+        expectedNormal: new THREE.Vector3(1, 0, 0),
+        axis: "x",
+      },
+      {
+        planeLock: "y",
+        expectedNormal: new THREE.Vector3(0, 1, 0),
+        axis: "y",
+      },
+      {
+        planeLock: "z",
+        expectedNormal: new THREE.Vector3(0, 0, 1),
+        axis: "z",
+      },
+    ];
+
+    for (const lockedCase of lockedCases) {
+      updateState({ planeLock: lockedCase.planeLock });
+
+      voxelWorld.onPointerMove(pointer);
+
+      const hoverMarker = findHoverMarker(scene);
+      expect(hoverMarker).toBeTruthy();
+      expect(hoverMarker.visible).toBe(true);
+
+      const markerNormal = new THREE.Vector3(0, 0, 1)
+        .applyQuaternion(hoverMarker.quaternion)
+        .normalize();
+      expectNear(markerNormal.x, lockedCase.expectedNormal.x, 0.01);
+      expectNear(markerNormal.y, lockedCase.expectedNormal.y, 0.01);
+      expectNear(markerNormal.z, lockedCase.expectedNormal.z, 0.01);
+
+      const pos = hoverMarker.position;
+      if (lockedCase.axis === "x") {
+        expectNear(pos.x - nearestHalf(pos.x), 0.01, 0.01);
+        expectNear(pos.y, nearestHalf(pos.y), 0.01);
+        expectNear(pos.z, nearestHalf(pos.z), 0.01);
+      }
+
+      if (lockedCase.axis === "y") {
+        expectNear(pos.y - nearestHalf(pos.y), 0.01, 0.01);
+        expectNear(pos.x, nearestHalf(pos.x), 0.01);
+        expectNear(pos.z, nearestHalf(pos.z), 0.01);
+      }
+
+      if (lockedCase.axis === "z") {
+        expectNear(pos.z - nearestHalf(pos.z), 0.01, 0.01);
+        expectNear(pos.x, nearestHalf(pos.x), 0.01);
+        expectNear(pos.y, nearestHalf(pos.y), 0.01);
+      }
+    }
 
     voxelWorld.dispose();
     updateState(snapshot);
