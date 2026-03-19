@@ -214,6 +214,10 @@ export function createVoxelWorld({
 
   function onPointerDown(event) {
     const { activeTool, activeSwatch } = getState();
+    if (!pickVoxelHit(event)) {
+      clearSelection();
+    }
+
     const activeLayer = getState().layers.find(
       (layer) => layer.id === getState().activeLayerId,
     );
@@ -345,6 +349,28 @@ export function createVoxelWorld({
     endDragDrawing();
   }
 
+  function handleEscape() {
+    let changed = false;
+
+    if (dragDraw.isDrawing) {
+      endDragDrawing();
+      changed = true;
+    }
+
+    if (lineTool.isActive) {
+      cancelShapeTool();
+      changed = true;
+    }
+
+    if (selectedCentersByKey.size > 0) {
+      clearSelection();
+      changed = true;
+    }
+
+    hoverMarker.visible = false;
+    return changed;
+  }
+
   function pickPlacement(event) {
     const planeLockNormal = planeLockToNormal(getState().planeLock);
     if (planeLockNormal) {
@@ -417,9 +443,7 @@ export function createVoxelWorld({
 
     raycaster.setFromCamera(pointer, camera);
 
-    const state = getState();
-    const voxelHits = raycaster.intersectObjects(voxelRoot.children, true);
-    const hit = findFirstInteractableVoxelHit(voxelHits, state.layers);
+    const hit = pickVoxelHit(event);
     if (!hit) {
       return null;
     }
@@ -439,6 +463,17 @@ export function createVoxelWorld({
         .add(normal.clone().multiplyScalar(0.51)),
       placePosition: baseCenter,
     };
+  }
+
+  function pickVoxelHit(event) {
+    const rect = domElement.getBoundingClientRect();
+    pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+    raycaster.setFromCamera(pointer, camera);
+    const state = getState();
+    const voxelHits = raycaster.intersectObjects(voxelRoot.children, true);
+    return findFirstInteractableVoxelHit(voxelHits, state.layers);
   }
 
   function pickPlacementOnPlane(event, normal, anchor) {
@@ -1217,6 +1252,15 @@ export function createVoxelWorld({
     }
   }
 
+  function clearSelection() {
+    if (selectedCentersByKey.size === 0) {
+      return;
+    }
+
+    selectedCentersByKey.clear();
+    syncSelectionOverlay();
+  }
+
   function recolorSelection(swatch) {
     const entries = [...selectedCentersByKey.entries()];
     if (entries.length === 0) {
@@ -1408,6 +1452,7 @@ export function createVoxelWorld({
     onPointerDown,
     onPointerUp,
     cancelPointerInteractions,
+    handleEscape,
     clearLayerVoxels,
     exportVoxelEntries,
     importVoxelEntries,

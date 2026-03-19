@@ -100,6 +100,15 @@ export function createViewport(container) {
     voxelWorld.cancelPointerInteractions();
     viewCube.cancelPointerDrag();
   };
+  const onWindowKeyDown = (event) => {
+    if (event.key !== "Escape") {
+      return;
+    }
+
+    if (voxelWorld.handleEscape()) {
+      event.preventDefault();
+    }
+  };
 
   renderer.domElement.addEventListener("pointermove", onPointerMove);
   renderer.domElement.addEventListener("pointerleave", onPointerLeave);
@@ -110,6 +119,7 @@ export function createViewport(container) {
   window.addEventListener("pointercancel", onGlobalRelease, true);
   window.addEventListener("mouseup", onGlobalRelease, true);
   window.addEventListener("blur", onGlobalRelease);
+  window.addEventListener("keydown", onWindowKeyDown);
 
   const onResize = () => {
     const width = container.clientWidth;
@@ -150,6 +160,7 @@ export function createViewport(container) {
       window.removeEventListener("pointercancel", onGlobalRelease, true);
       window.removeEventListener("mouseup", onGlobalRelease, true);
       window.removeEventListener("blur", onGlobalRelease);
+      window.removeEventListener("keydown", onWindowKeyDown);
       unsubscribeState();
       resizeObserver.disconnect();
       controls.dispose();
