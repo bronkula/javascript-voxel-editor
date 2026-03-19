@@ -316,7 +316,7 @@ describe("createVoxelWorld draw action", () => {
     updateState(snapshot);
   });
 
-  test("pointer move highlight aligns to locked plane normals and snapped cells", () => {
+  test("pointer move hover highlight ignores plane lock and stays on voxel/base faces", () => {
     const snapshot = structuredClone(getState());
 
     const scene = new THREE.Scene();
@@ -363,26 +363,10 @@ describe("createVoxelWorld draw action", () => {
 
     const pointer = toClient(new THREE.Vector3(2.2, 0, 1.8));
 
-    const lockedCases = [
-      {
-        planeLock: "x",
-        expectedNormal: new THREE.Vector3(1, 0, 0),
-        axis: "x",
-      },
-      {
-        planeLock: "y",
-        expectedNormal: new THREE.Vector3(0, 1, 0),
-        axis: "y",
-      },
-      {
-        planeLock: "z",
-        expectedNormal: new THREE.Vector3(0, 0, 1),
-        axis: "z",
-      },
-    ];
+    const lockedCases = ["x", "y", "z"];
 
-    for (const lockedCase of lockedCases) {
-      updateState({ planeLock: lockedCase.planeLock });
+    for (const planeLock of lockedCases) {
+      updateState({ planeLock });
 
       voxelWorld.onPointerMove(pointer);
 
@@ -393,28 +377,14 @@ describe("createVoxelWorld draw action", () => {
       const markerNormal = new THREE.Vector3(0, 0, 1)
         .applyQuaternion(hoverMarker.quaternion)
         .normalize();
-      expectNear(markerNormal.x, lockedCase.expectedNormal.x, 0.01);
-      expectNear(markerNormal.y, lockedCase.expectedNormal.y, 0.01);
-      expectNear(markerNormal.z, lockedCase.expectedNormal.z, 0.01);
+      expectNear(markerNormal.x, 0, 0.01);
+      expectNear(markerNormal.y, 1, 0.01);
+      expectNear(markerNormal.z, 0, 0.01);
 
       const pos = hoverMarker.position;
-      if (lockedCase.axis === "x") {
-        expectNear(pos.x - nearestHalf(pos.x), 0.01, 0.01);
-        expectNear(pos.y, nearestHalf(pos.y), 0.01);
-        expectNear(pos.z, nearestHalf(pos.z), 0.01);
-      }
-
-      if (lockedCase.axis === "y") {
-        expectNear(pos.y - nearestHalf(pos.y), 0.01, 0.01);
-        expectNear(pos.x, nearestHalf(pos.x), 0.01);
-        expectNear(pos.z, nearestHalf(pos.z), 0.01);
-      }
-
-      if (lockedCase.axis === "z") {
-        expectNear(pos.z - nearestHalf(pos.z), 0.01, 0.01);
-        expectNear(pos.x, nearestHalf(pos.x), 0.01);
-        expectNear(pos.y, nearestHalf(pos.y), 0.01);
-      }
+      expectNear(pos.y, 0.01, 0.01);
+      expectNear(pos.x, nearestHalf(pos.x), 0.01);
+      expectNear(pos.z, nearestHalf(pos.z), 0.01);
     }
 
     voxelWorld.dispose();

@@ -225,7 +225,7 @@ export function createVoxelWorld({
     const placement =
       getState().activeTool === "erase"
         ? pickErasePlacement(event)
-        : pickPlacement(event);
+        : pickPlacementAuto(event);
     if (!placement) {
       hoverMarker.visible = false;
       return;
