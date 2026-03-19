@@ -1,4 +1,4 @@
-import { getState, updateState } from "../state/editorState.js";
+import { getState, subscribe, updateState } from "../state/editorState.js";
 import { TOOL_DEFINITIONS } from "../tools/toolConfig.js";
 import { createPathIcon } from "../utils/dom.js";
 
@@ -61,6 +61,7 @@ export function createLeftSidebar() {
 
   sidebar.appendChild(toolList);
   syncToolSelection(toolList);
+  subscribe(() => syncToolSelection(toolList));
 
   return sidebar;
 }
