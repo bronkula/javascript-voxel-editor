@@ -1406,14 +1406,16 @@ export function createVoxelWorld({
       return;
     }
 
-    const cameraSide = camera.position.clone().sub(anchor).dot(normal);
+    // Place the visual helper on the same voxel face plane used for drag picking.
+    const facePlaneAnchor = anchor.clone().sub(normal.clone().multiplyScalar(0.5));
+    const cameraSide = camera.position.clone().sub(facePlaneAnchor).dot(normal);
     const backDirection = cameraSide >= 0 ? -1 : 1;
     const planeAxes = getPlaneAxes(normal);
 
     interactionPlane.visible = true;
     interactionPlane.quaternion.setFromUnitVectors(AXIS_Y, normal);
     interactionPlane.position
-      .copy(anchor)
+      .copy(facePlaneAnchor)
       .add(planeAxes.axisA.clone().multiplyScalar(-0.5))
       .add(planeAxes.axisB.clone().multiplyScalar(-0.5))
       .add(normal.clone().multiplyScalar(0.02 * backDirection));
