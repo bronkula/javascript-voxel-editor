@@ -2,8 +2,10 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { createViewCubeGizmo } from "./viewCubeGizmo.js";
 import { createViewportOverlayControls } from "../ui/viewportOverlayControls.js";
-import { getState } from "../state/editorState.js";
+import { getState, subscribe } from "../state/editorState.js";
 import { createVoxelWorld } from "./voxel/createVoxelWorld.js";
+
+const FOLLOW_LOCKED_PLANE_GRID = true;
 
 export function createViewport(container) {
   const gridSize = 80;
@@ -42,17 +44,10 @@ export function createViewport(container) {
   const grid = new THREE.GridHelper(gridSize, gridSize, 0x2c3e50, 0x2a2f38);
   scene.add(grid);
 
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(gridSize, gridSize),
-    new THREE.MeshStandardMaterial({
-      color: 0x181d25,
-      roughness: 0.95,
-      metalness: 0.05,
-    }),
-  );
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.02;
-  scene.add(ground);
+  const unsubscribeState = subscribe(() => {
+    syncBasePlaneOrientation(getState().planeLock, grid);
+  });
+  syncBasePlaneOrientation(getState().planeLock, grid);
 
   const axis = new THREE.AxesHelper(2.5);
   axis.position.set(-39, 0.02, -39);
@@ -143,6 +138,7 @@ export function createViewport(container) {
       window.removeEventListener("pointercancel", onGlobalRelease, true);
       window.removeEventListener("mouseup", onGlobalRelease, true);
       window.removeEventListener("blur", onGlobalRelease);
+      unsubscribeState();
       resizeObserver.disconnect();
       controls.dispose();
       viewCube.dispose();
@@ -150,6 +146,39 @@ export function createViewport(container) {
       renderer.dispose();
     },
   };
+}
+
+function syncBasePlaneOrientation(planeLock, grid) {
+  if (!FOLLOW_LOCKED_PLANE_GRID) {
+    setPlaneOrientation(grid, "y");
+    return;
+  }
+
+  if (planeLock === "x" || planeLock === "y" || planeLock === "z") {
+    setPlaneOrientation(grid, planeLock);
+    return;
+  }
+
+  setPlaneOrientation(grid, "y");
+}
+
+function setPlaneOrientation(grid, normalAxis) {
+  grid.rotation.set(0, 0, 0);
+  grid.position.set(0, 0, 0);
+
+  if (normalAxis === "y") {
+    grid.rotation.set(0, 0, 0);
+    return;
+  }
+
+  if (normalAxis === "x") {
+    // YZ plane
+    grid.rotation.z = Math.PI / 2;
+    return;
+  }
+
+  // XY plane (normal Z)
+  grid.rotation.x = Math.PI / 2;
 }
 
 function animateCameraTo(camera, controls, destination, target) {
