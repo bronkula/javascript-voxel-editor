@@ -190,9 +190,21 @@ function createHistorySnapshot() {
   }
 
   return {
-    statePatch: structuredClone(getState()),
+    statePatch: createUndoableStateSnapshot(getState()),
     voxels: viewportApi.exportVoxelEntries(),
   };
+}
+
+function createUndoableStateSnapshot(state) {
+  const snapshot = structuredClone(state);
+
+  // View/tool mode settings should persist, but should not create undo entries.
+  delete snapshot.activeTool;
+  delete snapshot.transformMode;
+  delete snapshot.planeLock;
+  delete snapshot.voxelRenderModes;
+
+  return snapshot;
 }
 
 function pushHistorySnapshot() {
