@@ -161,4 +161,22 @@ describe("editorState", () => {
 
     updateState(snapshot);
   });
+
+  test("plane lock supports auto/axis values and toggled-off null", () => {
+    const snapshot = structuredClone(getState());
+
+    updateState({ planeLock: "x" });
+    expect(getState().planeLock).toBe("x");
+
+    updateState({ planeLock: "auto" });
+    expect(getState().planeLock).toBe("auto");
+
+    updateState({ planeLock: null });
+    expect(getState().planeLock).toBeNull();
+
+    updateState({ planeLock: "invalid" });
+    expect(getState().planeLock).toBeNull();
+
+    updateState(snapshot);
+  });
 });

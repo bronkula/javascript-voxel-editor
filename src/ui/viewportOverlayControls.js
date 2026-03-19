@@ -82,7 +82,12 @@ export function createViewportOverlayControls({ onResetHome }) {
     button.title = planeLock.label;
     button.setAttribute("aria-label", planeLock.label);
     button.appendChild(planeLock.icon());
-    button.addEventListener("click", () => updateState({ planeLock: planeLock.id }));
+    button.addEventListener("click", () => {
+      const current = getState().planeLock;
+      updateState({
+        planeLock: current === planeLock.id ? null : planeLock.id,
+      });
+    });
     planeRow.appendChild(button);
   }
 

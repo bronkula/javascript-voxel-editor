@@ -243,7 +243,7 @@ export function createVoxelWorld({
 
   function onPointerDown(event) {
     const { activeTool, activeSwatch } = getState();
-    const planeLockNormal = planeLockToNormal(getState().planeLock);
+    const planeLockNormal = planeLockToNormal(getState().planeLock, camera);
     if (!pickVoxelHit(event)) {
       clearSelection();
     }
@@ -447,7 +447,7 @@ export function createVoxelWorld({
   }
 
   function pickPlacement(event) {
-    const planeLockNormal = planeLockToNormal(getState().planeLock);
+    const planeLockNormal = planeLockToNormal(getState().planeLock, camera);
     if (planeLockNormal) {
       const basePlacement = pickPlacementAuto(event);
       if (!basePlacement) {
@@ -1764,7 +1764,7 @@ function isBasePlaneInteraction(normal, anchor) {
   return Math.abs(normal.y) > 0.5 && Math.abs(anchor.y - 0.5) < 0.001;
 }
 
-function planeLockToNormal(planeLock) {
+function planeLockToNormal(planeLock, camera) {
   if (planeLock === "x") {
     return AXIS_X.clone();
   }
@@ -1774,6 +1774,25 @@ function planeLockToNormal(planeLock) {
   }
 
   if (planeLock === "z") {
+    return AXIS_Z.clone();
+  }
+
+  if (planeLock === "auto" && camera) {
+    const viewDirection = new THREE.Vector3();
+    camera.getWorldDirection(viewDirection);
+
+    const absX = Math.abs(viewDirection.x);
+    const absY = Math.abs(viewDirection.y);
+    const absZ = Math.abs(viewDirection.z);
+
+    if (absX >= absY && absX >= absZ) {
+      return AXIS_X.clone();
+    }
+
+    if (absY >= absX && absY >= absZ) {
+      return AXIS_Y.clone();
+    }
+
     return AXIS_Z.clone();
   }
 

@@ -109,6 +109,10 @@ export function updateState(patch) {
     patch.transformMode = normalizeTransformMode(patch.transformMode);
   }
 
+  if (Object.hasOwn(patch, "planeLock")) {
+    patch.planeLock = normalizePlaneLock(patch.planeLock);
+  }
+
   Object.assign(state, patch);
   emit();
 }
@@ -360,4 +364,12 @@ function normalizeTransformMode(value) {
   }
 
   return "rotate";
+}
+
+function normalizePlaneLock(value) {
+  if (value === "x" || value === "y" || value === "z" || value === "auto") {
+    return value;
+  }
+
+  return null;
 }

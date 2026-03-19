@@ -50,6 +50,7 @@ describe("createVoxelWorld draw action", () => {
 
     updateState({
       activeTool: "draw",
+      planeLock: null,
       toolSettings: {
         ...getState().toolSettings,
         draw: { drawSize: 1 },
@@ -126,6 +127,7 @@ describe("createVoxelWorld draw action", () => {
 
     updateState({
       activeTool: "draw",
+      planeLock: null,
       toolSettings: {
         ...getState().toolSettings,
         draw: { drawSize: 1 },
@@ -205,6 +207,7 @@ describe("createVoxelWorld draw action", () => {
 
     updateState({
       activeTool: "draw",
+      planeLock: null,
       toolSettings: {
         ...getState().toolSettings,
         draw: { drawSize: 1 },
