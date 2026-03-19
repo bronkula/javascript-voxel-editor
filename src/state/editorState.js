@@ -105,6 +105,10 @@ export function updateState(patch) {
     patch.voxelRenderModes = sanitizeVoxelRenderModes(patch.voxelRenderModes);
   }
 
+  if (Object.hasOwn(patch, "transformMode")) {
+    patch.transformMode = normalizeTransformMode(patch.transformMode);
+  }
+
   Object.assign(state, patch);
   emit();
 }
@@ -348,4 +352,12 @@ function sanitizeVoxelRenderModes(voxelRenderModes) {
     solidFill: voxelRenderModes?.solidFill !== false,
     meshOutline: Boolean(voxelRenderModes?.meshOutline),
   };
+}
+
+function normalizeTransformMode(value) {
+  if (value === "translate" || value === "scale") {
+    return value;
+  }
+
+  return "rotate";
 }

@@ -146,4 +146,19 @@ describe("editorState", () => {
 
     updateState(snapshot);
   });
+
+  test("invalid transform mode falls back to rotate", () => {
+    const snapshot = structuredClone(getState());
+
+    updateState({ transformMode: "orbit" });
+    expect(getState().transformMode).toBe("rotate");
+
+    updateState({ transformMode: "translate" });
+    expect(getState().transformMode).toBe("translate");
+
+    updateState({ transformMode: undefined });
+    expect(getState().transformMode).toBe("rotate");
+
+    updateState(snapshot);
+  });
 });

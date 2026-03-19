@@ -142,7 +142,7 @@ export function createViewCubeGizmo({
     }
 
     if (drag.isDragging) {
-      const mode = getMode();
+      const mode = resolveMode(getMode());
       if (mode === "rotate") {
         rotateByDrag(dx, dy, controls);
       } else if (mode === "translate") {
@@ -174,7 +174,7 @@ export function createViewCubeGizmo({
     }
 
     if (commitClick && !drag.isDragging && drag.normalWorld) {
-      const mode = getMode();
+      const mode = resolveMode(getMode());
       if (mode === "rotate") {
         const faceDirection =
           drag.faceIndex == null
@@ -235,7 +235,7 @@ export function createViewCubeGizmo({
   }
 
   function syncInteractionVisuals() {
-    element.dataset.mode = getMode();
+    element.dataset.mode = resolveMode(getMode());
     element.classList.toggle("is-dragging", drag.isDragging);
   }
 
@@ -254,6 +254,14 @@ export function createViewCubeGizmo({
       cubeRenderer.dispose();
     },
   };
+}
+
+function resolveMode(mode) {
+  if (mode === "translate" || mode === "scale") {
+    return mode;
+  }
+
+  return "rotate";
 }
 
 function raycastCubeFace(event, element, pointer, raycaster, cubeCamera, cube) {
