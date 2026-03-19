@@ -38,7 +38,7 @@ export function createVoxelWorld({
   const voxelEdgeMaterial = new THREE.LineBasicMaterial({
     color: 0xe6edf7,
     transparent: false,
-    opacity: 1,
+    opacity: 0.7,
     depthTest: true,
     depthWrite: false,
   });
@@ -1528,7 +1528,7 @@ function applyLayerVisibilityToGroup(group, layer, voxelRenderModes = {}) {
 
       child.visible = showOutline;
       child.material.transparent = true;
-      child.material.opacity = visibility === "ghost" ? 0.45 : 0.95;
+      child.material.opacity = 0.7;
       child.material.depthWrite = false;
       child.material.needsUpdate = true;
     }

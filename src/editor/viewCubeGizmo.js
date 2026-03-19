@@ -204,6 +204,10 @@ export function createViewCubeGizmo({
     finishDrag({ event, commitClick: true });
   };
 
+  const releasePointerFromWindow = (event) => {
+    finishDrag({ event, commitClick: true });
+  };
+
   const cancelPointerDrag = () => {
     finishDrag({ commitClick: false });
   };
@@ -244,6 +248,7 @@ export function createViewCubeGizmo({
   return {
     element,
     render: syncFromMainCamera,
+    releasePointerFromWindow,
     cancelPointerDrag,
     dispose: () => {
       cube.geometry.dispose();

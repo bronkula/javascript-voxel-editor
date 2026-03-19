@@ -108,7 +108,11 @@ export function createViewport(container) {
   const onPointerLeave = () => voxelWorld.onPointerLeave();
   const onPointerDown = (event) => voxelWorld.onPointerDown(event);
   const onPointerUp = (event) => voxelWorld.onPointerUp(event);
-  const onGlobalRelease = () => {
+  const onGlobalRelease = (event) => {
+    voxelWorld.cancelPointerInteractions();
+    viewCube.releasePointerFromWindow(event);
+  };
+  const onGlobalCancel = () => {
     voxelWorld.cancelPointerInteractions();
     viewCube.cancelPointerDrag();
   };
@@ -128,9 +132,9 @@ export function createViewport(container) {
   renderer.domElement.addEventListener("pointerup", onPointerUp);
   renderer.domElement.addEventListener("pointercancel", onPointerUp);
   window.addEventListener("pointerup", onGlobalRelease, true);
-  window.addEventListener("pointercancel", onGlobalRelease, true);
+  window.addEventListener("pointercancel", onGlobalCancel, true);
   window.addEventListener("mouseup", onGlobalRelease, true);
-  window.addEventListener("blur", onGlobalRelease);
+  window.addEventListener("blur", onGlobalCancel);
   window.addEventListener("keydown", onWindowKeyDown);
 
   const onResize = () => {
@@ -180,9 +184,9 @@ export function createViewport(container) {
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
       renderer.domElement.removeEventListener("pointercancel", onPointerUp);
       window.removeEventListener("pointerup", onGlobalRelease, true);
-      window.removeEventListener("pointercancel", onGlobalRelease, true);
+      window.removeEventListener("pointercancel", onGlobalCancel, true);
       window.removeEventListener("mouseup", onGlobalRelease, true);
-      window.removeEventListener("blur", onGlobalRelease);
+      window.removeEventListener("blur", onGlobalCancel);
       window.removeEventListener("keydown", onWindowKeyDown);
       unsubscribeState();
       resizeObserver.disconnect();
