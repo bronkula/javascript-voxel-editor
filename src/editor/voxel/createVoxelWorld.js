@@ -236,7 +236,9 @@ export function createVoxelWorld({
         lineTool.toolId = activeTool;
         lineTool.normal = placement.normal.clone();
         lineTool.anchor = placement.placePosition.clone();
-        showInteractionPlane(lineTool.normal, lineTool.anchor);
+        if (!isSelectionTool(activeTool)) {
+          showInteractionPlane(lineTool.normal, lineTool.anchor);
+        }
         lineTool.startCell = placement.placePosition.clone();
         lineTool.endCell = placement.placePosition.clone();
         linePreviewMaterial.color.set(activeSwatch);
@@ -279,7 +281,11 @@ export function createVoxelWorld({
     }
 
     const placement =
-      activeTool === "erase" ? pickErasePlacement(event) : pickPlacement(event);
+      activeTool === "erase"
+        ? pickErasePlacement(event)
+        : activeTool === "selectDraw"
+          ? pickSelectionPlacement(event)
+          : pickPlacement(event);
     if (!placement) {
       return;
     }
@@ -297,7 +303,9 @@ export function createVoxelWorld({
     dragDraw.pointerId = event.pointerId;
     dragDraw.normal = placement.normal.clone();
     dragDraw.anchor = placement.placePosition.clone();
-    showInteractionPlane(dragDraw.normal, dragDraw.anchor);
+    if (activeTool !== "selectDraw") {
+      showInteractionPlane(dragDraw.normal, dragDraw.anchor);
+    }
     dragDraw.startCell = placement.placePosition.clone();
     dragDraw.lastCell = placement.placePosition.clone();
 
@@ -399,6 +407,37 @@ export function createVoxelWorld({
       normal: AXIS_Y.clone(),
       highlightCenter: new THREE.Vector3(snappedX, 0.01, snappedZ),
       placePosition,
+    };
+  }
+
+  function pickSelectionPlacement(event) {
+    const rect = domElement.getBoundingClientRect();
+    pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+    raycaster.setFromCamera(pointer, camera);
+
+    const state = getState();
+    const voxelHits = raycaster.intersectObjects(voxelRoot.children, true);
+    const hit = findFirstInteractableVoxelHit(voxelHits, state.layers);
+    if (!hit) {
+      return null;
+    }
+
+    const normal = snapNormal(
+      hit.face.normal.clone().transformDirection(hit.object.matrixWorld),
+    );
+    const baseCenter = snapCenter(hit.object.position.clone());
+    if (!isInsideBounds(baseCenter, gridHalf)) {
+      return null;
+    }
+
+    return {
+      normal,
+      highlightCenter: baseCenter
+        .clone()
+        .add(normal.clone().multiplyScalar(0.51)),
+      placePosition: baseCenter,
     };
   }
 
@@ -1120,18 +1159,47 @@ export function createVoxelWorld({
       return false;
     }
 
-    const { activeLayerId } = getState();
-    const key = toVoxelKey(activeLayerId, snappedCenter);
-    const voxel = voxelByKey.get(key);
+    const voxel = findSelectableVoxelAtCenter(snappedCenter);
     if (!voxel) {
       return false;
     }
+
+    const key = toVoxelKey(voxel.userData.layerId, snappedCenter);
 
     if (!selectedCentersByKey.has(key)) {
       selectedCentersByKey.set(key, voxel.position.clone());
       syncSelectionOverlay();
     }
     return true;
+  }
+
+  function findSelectableVoxelAtCenter(centerPosition) {
+    const state = getState();
+
+    const activeLayer = state.layers.find(
+      (layer) => layer.id === state.activeLayerId,
+    );
+    if (activeLayer && isLayerInteractable(activeLayer)) {
+      const activeKey = toVoxelKey(activeLayer.id, centerPosition);
+      const activeVoxel = voxelByKey.get(activeKey);
+      if (activeVoxel) {
+        return activeVoxel;
+      }
+    }
+
+    for (const layer of state.layers) {
+      if (layer.id === state.activeLayerId || !isLayerInteractable(layer)) {
+        continue;
+      }
+
+      const key = toVoxelKey(layer.id, centerPosition);
+      const voxel = voxelByKey.get(key);
+      if (voxel) {
+        return voxel;
+      }
+    }
+
+    return null;
   }
 
   function syncSelectionOverlay() {
