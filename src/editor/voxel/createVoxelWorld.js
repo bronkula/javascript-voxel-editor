@@ -726,7 +726,10 @@ export function createVoxelWorld({
     pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
 
     raycaster.setFromCamera(pointer, camera);
-    lockedPlane.setFromNormalAndCoplanarPoint(normal, anchor);
+    // Intersect on the voxel face plane (not voxel-center plane) so drag
+    // thresholds line up with visible grid square extents under perspective.
+    const planePoint = anchor.clone().sub(normal.clone().multiplyScalar(0.5));
+    lockedPlane.setFromNormalAndCoplanarPoint(normal, planePoint);
 
     const hit = raycaster.ray.intersectPlane(lockedPlane, hitPoint);
     if (!hit) {
