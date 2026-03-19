@@ -203,6 +203,7 @@ function createUndoableStateSnapshot(state) {
   delete snapshot.transformMode;
   delete snapshot.planeLock;
   delete snapshot.voxelRenderModes;
+  delete snapshot.axisIndicatorVisible;
 
   return snapshot;
 }

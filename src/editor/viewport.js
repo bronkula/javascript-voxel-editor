@@ -69,6 +69,7 @@ export function createViewport(container) {
   const unsubscribeState = subscribe(() => {
     syncBasePlaneOrientation(getState().planeLock, grid, ground);
     gridBasePosition.copy(grid.position);
+    axis.visible = getState().axisIndicatorVisible !== false;
   });
   syncBasePlaneOrientation(getState().planeLock, grid, ground);
   gridBasePosition.copy(grid.position);
@@ -78,6 +79,7 @@ export function createViewport(container) {
   axis.renderOrder = 1000;
   axis.material.depthTest = false;
   axis.material.depthWrite = false;
+  axis.visible = getState().axisIndicatorVisible !== false;
   scene.add(axis);
 
   const viewCube = createViewCubeGizmo({

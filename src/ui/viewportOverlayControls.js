@@ -15,6 +15,8 @@ const MODE_ICON_PATHS = {
     "M8 2.2 12.8 4.8 8 7.4 3.2 4.8 8 2.2ZM12.8 4.8v5.6L8 13V7.4l4.8-2.6ZM3.2 4.8v5.6L8 13V7.4L3.2 4.8ZM8 7.4 12.8 4.8 12.8 10.4 8 13Z",
   meshOutline:
     "M8 2.2 12.8 4.8 8 7.4 3.2 4.8 8 2.2ZM12.8 4.8v5.6L8 13 3.2 10.4V4.8ZM8 7.4V13ZM5.6 6.1v5.6M10.4 6.1v5.6M3.2 7.6 8 10.2 12.8 7.6",
+  axisIndicator:
+    "M8 2.2v11.6M2.2 8h11.6M8 8l3.2-3.2M8 8l-2.8 2.8M8 8l2 2M8 8l-2-2",
 };
 
 const modes = [
@@ -117,10 +119,33 @@ export function createViewportOverlayControls({ onResetHome }) {
     voxelModeRow.appendChild(button);
   }
 
+  const spacer = document.createElement("div");
+  spacer.className = "voxel-mode-spacer";
+  voxelModeRow.appendChild(spacer);
+
+  const axisButton = document.createElement("button");
+  axisButton.type = "button";
+  axisButton.className = "mode-button voxel-mode-button axis-toggle-button";
+  axisButton.dataset.viewToggle = "axisIndicatorVisible";
+  axisButton.title = "Toggle Axis Indicator";
+  axisButton.setAttribute("aria-label", "Toggle Axis Indicator");
+  axisButton.setAttribute("aria-pressed", "true");
+  axisButton.appendChild(axisIndicatorIcon());
+  axisButton.addEventListener("click", () => {
+    const currentValue = getState().axisIndicatorVisible !== false;
+    updateState({ axisIndicatorVisible: !currentValue });
+  });
+  voxelModeRow.appendChild(axisButton);
+
   container.appendChild(voxelModeRow);
 
   const sync = () => {
-    const { transformMode, planeLock, voxelRenderModes: stateVoxelRenderModes } = getState();
+    const {
+      transformMode,
+      planeLock,
+      voxelRenderModes: stateVoxelRenderModes,
+      axisIndicatorVisible,
+    } = getState();
     for (const button of container.querySelectorAll(".mode-button")) {
       button.classList.toggle(
         "is-active",
@@ -142,6 +167,12 @@ export function createViewportOverlayControls({ onResetHome }) {
       }
 
       const isActive = Boolean(stateVoxelRenderModes?.[modeId]);
+      button.classList.toggle("is-active", isActive);
+      button.setAttribute("aria-pressed", isActive ? "true" : "false");
+    }
+
+    for (const button of container.querySelectorAll(".axis-toggle-button")) {
+      const isActive = axisIndicatorVisible !== false;
       button.classList.toggle("is-active", isActive);
       button.setAttribute("aria-pressed", isActive ? "true" : "false");
     }
@@ -187,6 +218,16 @@ function meshOutlineIcon() {
     fill: "none",
     stroke: "currentColor",
     "stroke-width": 1.1,
+    "stroke-linejoin": "round",
+    "stroke-linecap": "round",
+  });
+}
+
+function axisIndicatorIcon() {
+  return createPathIcon("mode-icon", MODE_ICON_PATHS.axisIndicator, "0 0 16 16", {
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": 1.2,
     "stroke-linejoin": "round",
     "stroke-linecap": "round",
   });

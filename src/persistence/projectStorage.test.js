@@ -38,6 +38,7 @@ describe("projectStorage", () => {
         solidFill: false,
         meshOutline: true,
       },
+      axisIndicatorVisible: false,
       planeLock: "z",
       toolSettings: {
         draw: { drawSize: 2 },
@@ -64,5 +65,6 @@ describe("projectStorage", () => {
       solidFill: false,
       meshOutline: true,
     });
+    expect(snapshot.statePatch.axisIndicatorVisible).toBe(false);
   });
 });

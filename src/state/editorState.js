@@ -24,6 +24,7 @@ const state = {
     solidFill: true,
     meshOutline: false,
   },
+  axisIndicatorVisible: true,
   toolSettings: structuredClone(TOOL_SETTINGS_DEFAULTS),
   planeLock: "auto",
   layers: [initialLayer],
@@ -103,6 +104,12 @@ export function updateState(patch) {
 
   if (patch.voxelRenderModes != null) {
     patch.voxelRenderModes = sanitizeVoxelRenderModes(patch.voxelRenderModes);
+  }
+
+  if (Object.hasOwn(patch, "axisIndicatorVisible")) {
+    patch.axisIndicatorVisible = normalizeAxisIndicatorVisible(
+      patch.axisIndicatorVisible,
+    );
   }
 
   if (Object.hasOwn(patch, "transformMode")) {
@@ -372,4 +379,8 @@ function normalizePlaneLock(value) {
   }
 
   return null;
+}
+
+function normalizeAxisIndicatorVisible(value) {
+  return value !== false;
 }

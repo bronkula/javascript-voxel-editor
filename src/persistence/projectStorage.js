@@ -32,6 +32,7 @@ export function saveProjectSnapshot(state, voxels) {
       c: state.activeSwatch,
       m: state.transformMode,
       r: normalizeVoxelRenderModes(state.voxelRenderModes),
+      i: normalizeAxisIndicatorVisible(state.axisIndicatorVisible),
       p: state.planeLock,
       t: state.toolSettings,
       n: state.layerIdCounter,
@@ -137,6 +138,7 @@ export function loadProjectSnapshot() {
       activeSwatch: payload.s.c,
       transformMode: payload.s.m,
       voxelRenderModes: normalizeVoxelRenderModes(payload.s.r),
+      axisIndicatorVisible: normalizeAxisIndicatorVisible(payload.s.i),
       planeLock: payload.s.p,
       toolSettings: payload.s.t,
       layerIdCounter: Number(payload.s.n) || layers.length + 1,
@@ -167,4 +169,8 @@ function normalizeVoxelRenderModes(value) {
     solidFill: value?.solidFill !== false,
     meshOutline: Boolean(value?.meshOutline),
   };
+}
+
+function normalizeAxisIndicatorVisible(value) {
+  return value !== false;
 }

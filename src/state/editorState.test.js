@@ -179,4 +179,16 @@ describe("editorState", () => {
 
     updateState(snapshot);
   });
+
+  test("axis indicator visibility toggles and normalizes", () => {
+    const snapshot = structuredClone(getState());
+
+    updateState({ axisIndicatorVisible: false });
+    expect(getState().axisIndicatorVisible).toBe(false);
+
+    updateState({ axisIndicatorVisible: undefined });
+    expect(getState().axisIndicatorVisible).toBe(true);
+
+    updateState(snapshot);
+  });
 });
