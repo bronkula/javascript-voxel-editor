@@ -4,6 +4,7 @@ import { createViewCubeGizmo } from "./viewCubeGizmo.js";
 import { createViewportOverlayControls } from "../ui/viewportOverlayControls.js";
 import { getState, subscribe } from "../state/editorState.js";
 import { createVoxelWorld } from "./voxel/createVoxelWorld.js";
+import { createFlyControls } from "./flyControls.js";
 
 const FOLLOW_LOCKED_PLANE_GRID = false;
 
@@ -99,13 +100,52 @@ export function createViewport(container) {
     const overlay = document.createElement("div");
     overlay.className = "viewport-overlay";
     overlay.appendChild(viewCube.element);
-    overlay.appendChild(
-        createViewportOverlayControls({
-            onResetHome: () =>
-                animateCameraTo(camera, controls, homePosition, homeTarget),
-        }),
-    );
+    const overlayControls = createViewportOverlayControls({
+        onResetHome: () => {
+            flyControls.disable();
+            animateCameraTo(camera, controls, homePosition, homeTarget);
+        },
+        onToggleFlyMode: () => flyControls.toggle(),
+    });
+    overlay.appendChild(overlayControls);
     container.appendChild(overlay);
+
+    const flyHint = document.createElement("div");
+    flyHint.className = "fly-mode-hint";
+    flyHint.hidden = true;
+    flyHint.textContent =
+        "WASD move · Mouse look · Space up · Ctrl down · Esc exit";
+    container.appendChild(flyHint);
+
+    let orbitDistanceBeforeFly = camera.position.distanceTo(controls.target);
+    const flyControls = createFlyControls({
+        camera,
+        domElement: renderer.domElement,
+        onEnabledChange: (isFlying) => {
+            if (isFlying) {
+                orbitDistanceBeforeFly = camera.position.distanceTo(
+                    controls.target,
+                );
+                controls.enabled = false;
+                voxelWorld.cancelPointerInteractions();
+                voxelWorld.onPointerLeave();
+            } else {
+                const forward = new THREE.Vector3();
+                camera.getWorldDirection(forward);
+                controls.target
+                    .copy(camera.position)
+                    .addScaledVector(forward, orbitDistanceBeforeFly);
+                controls.enabled = true;
+            }
+
+            flyHint.hidden = !isFlying;
+            const flyButton = overlayControls.querySelector(
+                '[data-action="fly-mode"]',
+            );
+            flyButton?.classList.toggle("is-active", isFlying);
+            flyButton?.setAttribute("aria-pressed", String(isFlying));
+        },
+    });
 
     const voxelWorld = createVoxelWorld({
         scene,
@@ -118,7 +158,12 @@ export function createViewport(container) {
         },
     });
 
-    const onPointerMove = (event) => voxelWorld.onPointerMove(event);
+    const onPointerMove = (event) => {
+        if (flyControls.isEnabled()) {
+            return;
+        }
+        voxelWorld.onPointerMove(event);
+    };
     const onPointerLeave = () => voxelWorld.onPointerLeave();
     // Blocks middle-click autoscroll so the drag can pan.
     const onMouseDown = (event) => {
@@ -127,7 +172,7 @@ export function createViewport(container) {
         }
     };
     const onPointerDown = (event) => {
-        if (event.button !== 0) {
+        if (event.button !== 0 || flyControls.isEnabled()) {
             return;
         }
         voxelWorld.onPointerDown(event);
@@ -178,8 +223,17 @@ export function createViewport(container) {
     const resizeObserver = new ResizeObserver(onResize);
     resizeObserver.observe(container);
 
-    const animate = () => {
-        controls.update();
+    let lastFrameTime = performance.now();
+    const animate = (now = performance.now()) => {
+        // Cap the step so returning to a background tab doesn't teleport the camera.
+        const deltaSeconds = Math.min((now - lastFrameTime) / 1000, 0.1);
+        lastFrameTime = now;
+
+        if (flyControls.isEnabled()) {
+            flyControls.update(deltaSeconds);
+        } else {
+            controls.update();
+        }
 
         // Keep the base grid just behind voxel edges from the current camera side.
         // This avoids coplanar depth flicker above and below the build plane.
@@ -234,6 +288,7 @@ export function createViewport(container) {
             window.removeEventListener("keydown", onWindowKeyDown);
             unsubscribeState();
             resizeObserver.disconnect();
+            flyControls.dispose();
             controls.dispose();
             viewCube.dispose();
             voxelWorld.dispose();
